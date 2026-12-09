@@ -53,6 +53,19 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
 #toast{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 14px;border-radius:12px;font-size:.85rem}
 #empty{max-width:280px}#empty p{margin:0}#empty button{margin-top:12px;background:var(--mine);color:var(--onmine);border:0;border-radius:14px;padding:12px 18px;font-weight:600;cursor:pointer}
 #send:disabled,#msg:disabled{opacity:.5;cursor:default}
+.ib{background:none;border:0;width:42px;height:46px;color:var(--mute);display:grid;place-items:center;cursor:pointer;padding:0}
+#micBtn{color:var(--mine)}.ib:disabled{opacity:.4}
+#rec{flex:1;display:flex;align-items:center;gap:10px;min-height:46px}
+#rec .dot{width:10px;height:10px;border-radius:50%;background:#e5566f;animation:bl 1s infinite}@keyframes bl{50%{opacity:.2}}
+#rec .sp{flex:1}#rec button{border:0;border-radius:14px;padding:10px 16px;font-weight:600;cursor:pointer;background:var(--theirs)}
+#recOk{background:var(--mine)!important;color:var(--onmine)}
+.m.media{padding:4px;width:min(280px,82%)}
+.m.media img{display:block;width:100%;height:auto;border-radius:10px;cursor:zoom-in;background:var(--line)}
+.m.media audio{display:block;width:100%}
+.m.media .meta{float:none;display:block;text-align:right;margin:3px 4px 0 0}
+#lb{position:fixed;inset:0;background:#000e;display:grid;place-items:center;z-index:20}
+#lb img{max-width:100%;max-height:100%}
+#ver{padding:10px 16px;font-size:.75rem;color:var(--mute);border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -75,20 +88,26 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
       <button id="sec">Security code</button>
       <button id="wipe">Clear chat for both</button>
       <button id="reset">Reset this phone</button>
+      <div id="ver">Version 2 · photos &amp; voice</div>
     </div>
   </header>
   <div id="net" hidden>Reconnecting…</div>
   <div id="log" role="log" aria-live="polite"></div>
+  <div id="lb" hidden><img id="lbImg" alt="Photo"></div>
   <div id="bar">
+    <input id="file" type="file" accept="image/*" hidden>
+    <button id="photoBtn" class="ib" aria-label="Send photo"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5z"/></svg></button>
     <textarea id="msg" rows="1" maxlength="10000" placeholder="Message" aria-label="Message"></textarea>
-    <button id="send" aria-label="Send"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button>
+    <button id="micBtn" class="ib" aria-label="Record voice note"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg></button>
+    <button id="send" aria-label="Send" hidden><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button>
+    <div id="rec" hidden><span class="dot"></span><span id="rt">0:00</span><span class="sp"></span><button id="recX">Cancel</button><button id="recOk">Send</button></div>
   </div>
   <div id="toast" role="status" hidden></div>
 </div>
 
 <script>
 // Free public relay: no account, no setup. Everything sent through it is encrypted first.
-const RELAY = "https://ntfy.sh", MAXB = 2600;   // MAXB keeps each sealed message under the relay's 4096-byte limit
+const RELAY = "https://ntfy.sh", MAXB = 2600, SL = 2898, IMGMAX = 45000, IMGMAX2 = 60000, VMAX = 90000, VMAX2 = 100000;   // MAXB keeps each sealed message under the relay's 4096-byte limit
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const $ = id => document.getElementById(id);
@@ -120,19 +139,20 @@ const KEYRE = /^[A-Za-z0-9_-]{43}$/, INV0 = KEYRE.test(rawJ || "") ? rawJ : "", 
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 const parseInv = s => { s = (s || "").trim(); if (KEYRE.test(s)) return s; const m = /[#&?]j=([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(s); return m ? m[1] : ""; };
 
-let D, key, hk, topic, es, lastEvt = 0, retry = 3000, lastDay = "", unread = 0, sending = false;
+let D, key, hk, topic, es, lastEvt = 0, retry = 3000, lastDay = "", unread = 0, sending = false, ownMedia = new Map(), rec = null;
 let seen = new Set(), queue = Promise.resolve();
 let oldestN = null, noMore = false, loadingOld = false;
 
 // Everything lives on this phone: identity, private key (cannot be exported) and chat history.
 let dbp;
 const db = () => dbp || (dbp = new Promise((ok, no) => {
-  const r = indexedDB.open("justus", 3);
+  const r = indexedDB.open("justus", 4);
   r.onupgradeneeded = () => {
     const d = r.result, t = r.transaction;
     if (!d.objectStoreNames.contains("k")) d.createObjectStore("k");
     const m = d.objectStoreNames.contains("m") ? t.objectStore("m") : d.createObjectStore("m", { keyPath: "n", autoIncrement: true });
     if (!m.indexNames.contains("id")) m.createIndex("id", "id");
+    if (!d.objectStoreNames.contains("p")) d.createObjectStore("p", { keyPath: "k" });
   };
   r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); dbp = null; }; ok(d); };
   r.onerror = () => { dbp = null; no(r.error); };
@@ -145,6 +165,9 @@ async function putMsg(r) {
   r.n = await req(s.add(r)); return r;
 }
 async function clearMsgs() { await req((await db()).transaction("m", "readwrite").objectStore("m").clear()); }
+async function putPart(p) { await req((await db()).transaction("p", "readwrite").objectStore("p").put(p)); }
+async function getParts(mid, n) { const s = (await db()).transaction("p").objectStore("p"), out = []; for (let i = 0; i < n; i++) { const r = await req(s.get(mid + ":" + i)); out.push(r && r.d); } return out; }
+async function delParts(mid, n) { const s = (await db()).transaction("p", "readwrite").objectStore("p"); for (let i = 0; i < n; i++) s.delete(mid + ":" + i); }
 async function page(before, limit) {
   const s = (await db()).transaction("m").objectStore("m");
   return new Promise((ok, no) => {
@@ -164,11 +187,18 @@ async function seal(k, o) {
 async function unseal(k, iv, ct) {
   return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, k, unb64(ct))));
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function rawPost(body) {
+  for (let a = 0; ; a++) {
+    const r = await fetch(`${RELAY}/${topic}`, { method: "POST", body });
+    if (r.status === 429 && a < 2) { await sleep(6000); continue; }
+    if (!r.ok) throw r.status;
+    (D.pubs = D.pubs || []).push(Date.now()); save();
+    try { return await r.json(); } catch (e) { return {}; }
+  }
+}
 async function post(kind, k, o) {
-  const body = kind + "." + (await seal(k, o));
-  const r = await fetch(`${RELAY}/${topic}`, { method: "POST", body });
-  if (!r.ok) throw r.status;
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  const body = kind + "." + (await seal(k, o)), j = await rawPost(body);
   return Object.assign({ event: "message", time: Math.floor(Date.now() / 1000) }, j, { message: body });
 }
 const feed = m => { queue = queue.then(() => onRelay(m)).catch(() => {}); };
@@ -204,7 +234,7 @@ function showEmpty() {
 }
 function clearUI() { $("log").textContent = ""; lastDay = ""; showEmpty(); }
 function setWaiting(w) {
-  $("msg").disabled = w; $("send").disabled = w;
+  $("msg").disabled = $("send").disabled = $("micBtn").disabled = $("photoBtn").disabled = w;
   $("msg").placeholder = w ? "Chat starts when your person joins" : "Message";
   if (w) { $("pname").textContent = "Just Us"; $("av").textContent = "❤"; $("status").textContent = D.role === "a" ? "waiting for them to join" : "connecting…"; }
 }
@@ -246,8 +276,13 @@ function notify() {
 
 function daySep(ts) { const s = document.createElement("div"); s.className = "day"; s.dataset.day = new Date(ts).toDateString(); s.textContent = dayLabel(ts); return s; }
 function buildMsg(r) {
-  const el = document.createElement("div"); el.className = "m" + (r.s === D.role ? " me" : ""); el.dataset.id = r.id;
-  const t = document.createElement("span"); t.textContent = r.x;
+  const el = document.createElement("div"); el.className = "m" + (r.s === D.role ? " me" : "") + (r.k ? " media " + r.k : ""); el.dataset.id = r.id;
+  let t;
+  if (r.k && r.b) {
+    const u = URL.createObjectURL(r.b);
+    if (r.k === "img") { t = document.createElement("img"); t.src = u; t.alt = "Photo"; if (r.w && r.h) t.style.aspectRatio = r.w + "/" + r.h; t.onclick = () => { $("lbImg").src = u; $("lb").hidden = false; }; }
+    else { t = document.createElement("audio"); t.controls = true; t.preload = "metadata"; t.src = u; }
+  } else { t = document.createElement("span"); t.textContent = r.k ? (r.k === "img" ? "📷 Photo did not arrive" : "🎤 Voice note did not arrive") : r.x; }
   const meta = document.createElement("span"); meta.className = "meta"; meta.textContent = tm(r.ts);
   if (r.s === D.role) { const k = document.createElement("i"); k.className = "tick"; meta.append(k); }
   el.append(t, meta); return el;
@@ -293,6 +328,13 @@ async function onChat(d, m) {
     if (d.s !== D.role) D.lastIn = m.id;
     addMsg(r);
     if (d.s !== D.role) { notify(); markRead(); }
+  } else if (d.t === "f" && (d.k === "img" || d.k === "aud")) {
+    const blob = d.s === D.role ? ownMedia.get(d.mid) : await assemble(d);
+    ownMedia.delete(d.mid);
+    const r = await putMsg({ id: m.id, s: d.s, k: d.k, b: blob || null, w: d.w, h: d.h, ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
+    if (d.s !== D.role) D.lastIn = m.id;
+    addMsg(r);
+    if (d.s !== D.role) { notify(); markRead(); }
   } else if (d.t === "r" && d.s !== D.role) { D.prd = d.id; updateTicks(); }
   else if (d.t === "x") { await clearMsgs(); D.lastIn = ""; D.prd = ""; oldestN = null; noMore = false; clearUI(); }
   renderStatus();
@@ -314,7 +356,12 @@ async function onHandshake(d, m) {
 }
 async function onRelay(m) {
   if (!m || !m.id || seen.has(m.id)) return;
-  const [k, iv, ct] = String(m.message || "").split(".");
+  const bits = String(m.message || "").split("."), [k, iv, ct] = bits;
+  if (k === "f") {   // one encrypted piece of a photo or voice note
+    seen.add(m.id); D.ids.push(m.id); D.since = Math.max(D.since || 0, (m.time || 0) - 2);
+    if (bits.length === 6 && bits[1] !== D.role && /^[A-Za-z0-9_-]{1,20}$/.test(bits[2])) { try { await putPart({ k: bits[2] + ":" + bits[3], d: bits[5] }); } catch (e) {} }
+    save(); return;
+  }
   if (!ct) { seen.add(m.id); return; }
   if (k === "c" && !key) return;
   seen.add(m.id); D.ids.push(m.id); D.since = Math.max(D.since || 0, (m.time || 0) - 2);
@@ -343,7 +390,7 @@ async function start() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser never to evict the chat
   seen = new Set(D.ids); await setupKeys();
   $("setup").hidden = true; $("chat").hidden = false;
-  await migrate(); await loadLatest(); ui(); renderStatus();
+  await migrate(); await loadLatest(); ui(); renderStatus(); syncBtns();
   listen(); hello(); markRead();
   setInterval(() => { if (!document.hidden) hello(); }, 30000);
   setInterval(renderStatus, 5000);
@@ -374,7 +421,7 @@ $("name").addEventListener("keydown", e => { if (e.key === "Enter") $("go").clic
 $("link").addEventListener("keydown", e => { if (e.key === "Enter") $("go").click(); });
 
 function grow() { const m = $("msg"); m.style.height = "auto"; m.style.height = Math.min(m.scrollHeight, 120) + "px"; }
-$("msg").addEventListener("input", grow);
+$("msg").addEventListener("input", () => { grow(); syncBtns(); });
 $("msg").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); doSend(); }
 });
@@ -382,16 +429,101 @@ $("send").addEventListener("pointerdown", e => e.preventDefault());
 $("send").onclick = doSend;
 async function doSend() {
   const t = $("msg").value.trim(); if (!t || !key || sending) return;
-  sending = true; $("msg").value = ""; grow();
+  sending = true; $("msg").value = ""; grow(); syncBtns();
   const parts = chunks(t); let i = 0;
   try { for (; i < parts.length; i++) feed(await post("c", key, { t: "m", s: D.role, x: parts[i], ts: Date.now() })); }
   catch (e) {
     const rest = parts.slice(i).join(""), cur = $("msg").value;
-    $("msg").value = rest + (cur ? "\n" + cur : ""); grow();
+    $("msg").value = rest + (cur ? "\n" + cur : ""); grow(); syncBtns();
     toast(e === 429 ? "Sending too fast. Wait a moment." : "Not sent. Check your connection.");
   }
   sending = false;
 }
+
+// Photos and voice notes: encrypted once, then sent as small pieces (the free relay only takes tiny messages).
+function sendsLeft() { const c = Date.now() - 864e5; D.pubs = (D.pubs || []).filter(t => t > c); return 240 - D.pubs.length; }
+async function assemble(d) {
+  if (!Number.isInteger(d.n) || d.n < 1 || d.n > 80 || typeof d.mid !== "string") return null;
+  try {
+    const ps = await getParts(d.mid, d.n); if (ps.some(x => !x)) return null;
+    const bs = ps.map(unb64), all = new Uint8Array(bs.reduce((a, b) => a + b.length, 0)); let o = 0;
+    for (const b of bs) { all.set(b, o); o += b.length; }
+    const buf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12));
+    delParts(d.mid, d.n).catch(() => {});
+    return new Blob([buf], { type: String(d.mime || "").slice(0, 40) });
+  } catch (e) { return null; }
+}
+async function sendMedia(k, blob, extra) {
+  if (!key || sending) return; sending = true;
+  const mid = b64u(crypto.getRandomValues(new Uint8Array(9)));
+  try {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, await blob.arrayBuffer()));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    const n = Math.ceil(all.length / SL);
+    if (sendsLeft() < n + 6) throw "limit";
+    ownMedia.set(mid, blob);
+    for (let i = 0; i < n; i++) { toast(`Sending ${i + 1} of ${n}…`); await rawPost(`f.${D.role}.${mid}.${i}.${n}.${b64(all.subarray(i * SL, (i + 1) * SL))}`); }
+    feed(await post("c", key, Object.assign({ t: "f", s: D.role, k, mid, n, mime: blob.type, ts: Date.now() }, extra)));
+    $("toast").hidden = true;
+  } catch (e) {
+    ownMedia.delete(mid);
+    toast(e === "limit" ? "Too many sends today on the free relay. Try again later." : e === 429 ? "Sending too fast. Try again in a minute." : "Not sent. Check your connection.");
+  }
+  sending = false;
+}
+async function shrinkImg(file) {
+  let bmp; try { bmp = await createImageBitmap(file); } catch (e) { bmp = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); }
+  const W = bmp.width || bmp.naturalWidth, H = bmp.height || bmp.naturalHeight; let best = null;
+  for (const side of [720, 560, 440]) {
+    const sc = Math.min(1, side / Math.max(W, H)), w = Math.round(W * sc), h = Math.round(H * sc);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(bmp, 0, 0, w, h);
+    for (const q of [0.6, 0.5, 0.4]) {
+      const b = await new Promise(ok => c.toBlob(ok, "image/jpeg", q));
+      if (b && (!best || b.size < best.b.size)) best = { b, w, h };
+      if (b && b.size <= IMGMAX) return { b, w, h };
+    }
+  }
+  return best && best.b.size <= IMGMAX2 ? best : null;
+}
+$("photoBtn").onclick = () => { if (key && !sending) $("file").click(); };
+$("file").onchange = async () => {
+  const f = $("file").files[0]; $("file").value = ""; if (!f || !key || sending) return;
+  toast("Preparing photo…");
+  let r = null; try { r = await shrinkImg(f); } catch (e) {}
+  if (!r) return toast("Could not use that photo. Try another one.");
+  await sendMedia("img", r.b, { w: r.w, h: r.h });
+};
+$("lb").onclick = () => $("lb").hidden = true;
+
+function syncBtns() { const has = $("msg").value.trim().length > 0; $("send").hidden = !has; $("micBtn").hidden = has; }
+function showRec(on) {
+  $("msg").hidden = $("photoBtn").hidden = on; $("rec").hidden = !on;
+  if (on) $("send").hidden = $("micBtn").hidden = true; else syncBtns();
+}
+const fmt = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+async function startRec() {
+  if (!key || sending || rec) return;
+  if (!window.MediaRecorder || !navigator.mediaDevices) return toast("Voice notes are not supported on this phone.");
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return toast("Allow the microphone to send voice notes."); }
+  const mt = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+  const mr = new MediaRecorder(stream, Object.assign(mt ? { mimeType: mt } : {}, { audioBitsPerSecond: 12000 }));
+  const R = rec = { mr, parts: [], size: 0, t0: Date.now(), send: false, tick: 0 };
+  mr.ondataavailable = e => { if (e.data.size) { R.parts.push(e.data); R.size += e.data.size; if (R.size > VMAX) stopRec(true); } };
+  mr.onstop = async () => {
+    clearInterval(R.tick); stream.getTracks().forEach(t => t.stop()); rec = null; showRec(false);
+    if (!R.send) return;
+    const dur = Math.round((Date.now() - R.t0) / 1000), blob = new Blob(R.parts, { type: (mr.mimeType || mt || "audio/webm").split(";")[0] });
+    if (dur < 1) return toast("Too short.");
+    if (blob.size > VMAX2) return toast("That voice note is too long.");
+    await sendMedia("aud", blob, { dur });
+  };
+  $("rt").textContent = "0:00"; showRec(true); mr.start(1000);
+  R.tick = setInterval(() => { const t = Math.round((Date.now() - R.t0) / 1000); $("rt").textContent = fmt(t); if (t >= 60) stopRec(true); }, 500);
+}
+function stopRec(send) { if (rec && rec.mr.state !== "inactive") { rec.send = send; rec.mr.stop(); } }
+$("micBtn").onclick = startRec; $("recX").onclick = () => stopRec(false); $("recOk").onclick = () => stopRec(true);
 
 $("menuBtn").onclick = () => $("menu").hidden = !$("menu").hidden;
 document.addEventListener("click", e => { if (!e.target.closest("#menuBtn")) $("menu").hidden = true; });
