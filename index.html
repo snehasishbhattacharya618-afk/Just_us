@@ -88,7 +88,7 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
       <button id="sec">Security code</button>
       <button id="wipe">Clear chat for both</button>
       <button id="reset">Reset this phone</button>
-      <div id="ver">Version 2 · photos &amp; voice</div>
+      <div id="ver">Version 3 · photos &amp; voice</div>
     </div>
   </header>
   <div id="net" hidden>Reconnecting…</div>
@@ -281,9 +281,12 @@ function buildMsg(r) {
   if (r.k && r.b) {
     const u = URL.createObjectURL(r.b);
     if (r.k === "img") { t = document.createElement("img"); t.src = u; t.alt = "Photo"; if (r.w && r.h) t.style.aspectRatio = r.w + "/" + r.h; t.onclick = () => { $("lbImg").src = u; $("lb").hidden = false; }; }
-    else { t = document.createElement("audio"); t.controls = true; t.preload = "metadata"; t.src = u; }
-  } else { t = document.createElement("span"); t.textContent = r.k ? (r.k === "img" ? "📷 Photo did not arrive" : "🎤 Voice note did not arrive") : r.x; }
-  const meta = document.createElement("span"); meta.className = "meta"; meta.textContent = tm(r.ts);
+    else {
+      t = document.createElement("audio"); t.controls = true; t.preload = "metadata"; t.src = u;
+      t.onloadedmetadata = () => { if (t.duration === Infinity) { t.currentTime = 1e9; t.ontimeupdate = () => { t.ontimeupdate = null; t.currentTime = 0; }; } };   // recorded files have no length until nudged
+    }
+  } else { t = document.createElement("span"); t.textContent = r.k ? (r.wait && Date.now() - r.ts < 9e5 ? (r.k === "img" ? "📷 Receiving photo…" : "🎤 Receiving voice note…") : (r.k === "img" ? "📷 Photo did not arrive" : "🎤 Voice note did not arrive")) : r.x; }
+  const meta = document.createElement("span"); meta.className = "meta"; meta.textContent = (r.k === "aud" && r.dur ? "🎤 " + fmt(r.dur) + " · " : "") + tm(r.ts);
   if (r.s === D.role) { const k = document.createElement("i"); k.className = "tick"; meta.append(k); }
   el.append(t, meta); return el;
 }
@@ -331,7 +334,9 @@ async function onChat(d, m) {
   } else if (d.t === "f" && (d.k === "img" || d.k === "aud")) {
     const blob = d.s === D.role ? ownMedia.get(d.mid) : await assemble(d);
     ownMedia.delete(d.mid);
-    const r = await putMsg({ id: m.id, s: d.s, k: d.k, b: blob || null, w: d.w, h: d.h, ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
+    const late = d.s !== D.role && !blob;   // pieces may still be on their way: the relay can replay them out of order
+    const r = await putMsg({ id: m.id, s: d.s, k: d.k, b: blob || null, w: d.w, h: d.h, dur: d.dur, wait: late ? 1 : 0, ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
+    if (late) await putPart({ k: "meta:" + d.mid, mid: d.mid, n: d.n, mime: d.mime, id: m.id });
     if (d.s !== D.role) D.lastIn = m.id;
     addMsg(r);
     if (d.s !== D.role) { notify(); markRead(); }
@@ -359,7 +364,7 @@ async function onRelay(m) {
   const bits = String(m.message || "").split("."), [k, iv, ct] = bits;
   if (k === "f") {   // one encrypted piece of a photo or voice note
     seen.add(m.id); D.ids.push(m.id); D.since = Math.max(D.since || 0, (m.time || 0) - 2);
-    if (bits.length === 6 && bits[1] !== D.role && /^[A-Za-z0-9_-]{1,20}$/.test(bits[2])) { try { await putPart({ k: bits[2] + ":" + bits[3], d: bits[5] }); } catch (e) {} }
+    if (bits.length === 6 && bits[1] !== D.role && /^[A-Za-z0-9_-]{1,20}$/.test(bits[2])) { try { await putPart({ k: bits[2] + ":" + bits[3], d: bits[5] }); await tryFinish(bits[2]); } catch (e) {} }
     save(); return;
   }
   if (!ct) { seen.add(m.id); return; }
@@ -390,7 +395,7 @@ async function start() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser never to evict the chat
   seen = new Set(D.ids); await setupKeys();
   $("setup").hidden = true; $("chat").hidden = false;
-  await migrate(); await loadLatest(); ui(); renderStatus(); syncBtns();
+  await migrate(); await loadLatest(); ui(); renderStatus(); syncBtns(); retryPending().catch(() => {});
   listen(); hello(); markRead();
   setInterval(() => { if (!document.hidden) hello(); }, 30000);
   setInterval(renderStatus, 5000);
@@ -452,6 +457,20 @@ async function assemble(d) {
     delParts(d.mid, d.n).catch(() => {});
     return new Blob([buf], { type: String(d.mime || "").slice(0, 40) });
   } catch (e) { return null; }
+}
+async function tryFinish(mid) {
+  const db_ = await db(), meta = await req(db_.transaction("p").objectStore("p").get("meta:" + mid)); if (!meta) return;
+  const blob = await assemble({ mid, n: meta.n, mime: meta.mime }); if (!blob) return;
+  const t = db_.transaction("m", "readwrite").objectStore("m"), rec = await req(t.index("id").get(meta.id));
+  if (rec) { rec.b = blob; rec.wait = 0; await req(t.put(rec)); }
+  await req(db_.transaction("p", "readwrite").objectStore("p").delete("meta:" + mid));
+  const el = rec && document.querySelector(`.m[data-id="${CSS.escape(meta.id)}"]`);
+  if (el) { el.replaceWith(buildMsg(rec)); updateTicks(); }
+}
+async function retryPending() {
+  const s = (await db()).transaction("p").objectStore("p");
+  const ids = await new Promise((ok, no) => { const q = s.getAllKeys(IDBKeyRange.bound("meta:", "meta:\uffff")); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+  for (const k of ids) await tryFinish(k.slice(5));
 }
 async function sendMedia(k, blob, extra) {
   if (!key || sending) return; sending = true;
