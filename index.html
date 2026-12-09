@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#16141f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f1f3" media="(prefers-color-scheme: light)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Just Us">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Just Us</title>
+<style>
+:root{--bg:#16141f;--panel:#201d2e;--mine:#d98ca3;--onmine:#2a1620;--theirs:#2d2a40;--text:#f3eef6;--mute:#9a93ad;--line:#2f2b45;--read:#1e3a8a;box-sizing:border-box}
+@media (prefers-color-scheme:light){:root{--bg:#f6f1f3;--panel:#fff;--mine:#f2b6c6;--theirs:#fff;--text:#241f2e;--mute:#6f6880;--line:#e4dce2;--read:#1d4ed8}}
+*{box-sizing:inherit}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+input,textarea,button{font:inherit;color:inherit}
+#setup{max-width:380px;margin:0 auto;padding:10vh 24px 24px;display:flex;flex-direction:column;gap:12px}
+h1{font:600 2rem Georgia,serif;margin:0}
+p{color:var(--mute);margin:0}
+#setup input{border-radius:14px;border:1px solid var(--line);background:var(--panel);padding:14px}
+#setup button,#send{background:var(--mine);color:var(--onmine);border:0;font-weight:600;cursor:pointer;border-radius:14px;padding:14px}
+#setup button:disabled{opacity:.6}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--mine);outline-offset:1px}
+#err{color:#e5566f;min-height:1.2em}
+#chat{height:100%;display:flex;flex-direction:column;position:relative}
+header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+#av{width:40px;height:40px;border-radius:50%;background:var(--mine);color:var(--onmine);display:grid;place-items:center;font-weight:700}
+.who{flex:1;display:flex;flex-direction:column;min-width:0}
+.who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status{font-size:.78rem;color:var(--mute);min-height:1.1em}
+#menuBtn{background:none;border:0;font-size:1.5rem;padding:6px 12px;cursor:pointer}
+#menu{position:absolute;right:8px;top:54px;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+#menu button{background:none;border:0;text-align:left;padding:12px 16px;cursor:pointer}
+#menu button:not([hidden])~button:not([hidden]){border-top:1px solid var(--line)}
+#net{background:#e5a84b;color:#2b1d00;text-align:center;font-size:.8rem;padding:3px}
+#log{overflow-anchor:none;flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:3px}
+.day{align-self:center;background:var(--panel);color:var(--mute);font-size:.75rem;padding:3px 12px;border-radius:10px;margin:10px 0 6px}
+#empty{margin:auto;color:var(--mute);text-align:center}
+.m{max-width:82%;padding:7px 11px;border-radius:14px 14px 14px 4px;background:var(--theirs);align-self:flex-start;overflow-wrap:anywhere;white-space:pre-wrap;box-shadow:0 1px 1px #0002}
+.m.me{background:var(--mine);color:var(--onmine);align-self:flex-end;border-radius:14px 14px 4px 14px}
+.meta{float:right;margin:8px 0 -3px 10px;font-size:.68rem;opacity:.7;white-space:nowrap}
+.tick{font-style:normal;margin-left:3px}
+.tick.read{color:var(--read);opacity:1;font-weight:700}
+#bar{display:flex;align-items:flex-end;gap:8px;padding:8px 10px;background:var(--panel);border-top:1px solid var(--line)}
+#msg{flex:1;min-width:0;resize:none;max-height:120px;border:1px solid var(--line);background:var(--bg);border-radius:22px;padding:10px 16px}
+#send{width:46px;height:46px;border-radius:50%;padding:0;display:grid;place-items:center}
+#toast{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 14px;border-radius:12px;font-size:.85rem}
+#empty{max-width:280px}#empty p{margin:0}#empty button{margin-top:12px;background:var(--mine);color:var(--onmine);border:0;border-radius:14px;padding:12px 18px;font-weight:600;cursor:pointer}
+#send:disabled,#msg:disabled{opacity:.5;cursor:default}
+</style>
+</head>
+<body>
+<div id="setup" hidden>
+  <h1>Just Us</h1>
+  <p id="sub"></p>
+  <input id="name" placeholder="Your name" autocomplete="off" maxlength="40">
+  <input id="link" placeholder="Invite link (only if you were sent one)" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button id="go">Start chat</button>
+  <div id="err" role="alert"></div>
+</div>
+
+<div id="chat" hidden>
+  <header>
+    <div id="av"></div>
+    <div class="who"><b id="pname"></b><span id="status"></span></div>
+    <button id="menuBtn" aria-label="Menu">&#8942;</button>
+    <div id="menu" hidden>
+      <button id="inv">Invite link</button>
+      <button id="sec">Security code</button>
+      <button id="wipe">Clear chat for both</button>
+      <button id="reset">Reset this phone</button>
+    </div>
+  </header>
+  <div id="net" hidden>Reconnecting…</div>
+  <div id="log" role="log" aria-live="polite"></div>
+  <div id="bar">
+    <textarea id="msg" rows="1" maxlength="10000" placeholder="Message" aria-label="Message"></textarea>
+    <button id="send" aria-label="Send"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button>
+  </div>
+  <div id="toast" role="status" hidden></div>
+</div>
+
+<script>
+// Free public relay: no account, no setup. Everything sent through it is encrypted first.
+const RELAY = "https://ntfy.sh", MAXB = 2600;   // MAXB keeps each sealed message under the relay's 4096-byte limit
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+const $ = id => document.getElementById(id);
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64u = b => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const sha = async s => new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+const tm = ts => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function dayLabel(ts) {
+  const d = new Date(ts), n = new Date(), y = new Date(n - 864e5);
+  return d.toDateString() === n.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday"
+    : d.toLocaleDateString([], { day: "numeric", month: "long", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" });
+}
+// Long messages are split so every piece fits the relay limit, even Bengali text or emoji.
+function chunks(t) {
+  const out = []; let cur = "", n = 0;
+  for (const ch of t) {
+    const b = enc.encode(JSON.stringify(ch)).length - 2;
+    if (n + b > MAXB) { out.push(cur); cur = ""; n = 0; }
+    cur += ch; n += b;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// The invite key rides in the link after the # sign, which browsers never send to any server.
+const rawJ = new URLSearchParams(location.hash.slice(1)).get("j");
+const KEYRE = /^[A-Za-z0-9_-]{43}$/, INV0 = KEYRE.test(rawJ || "") ? rawJ : "", BADINV = !!rawJ && !INV0;
+if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+const parseInv = s => { s = (s || "").trim(); if (KEYRE.test(s)) return s; const m = /[#&?]j=([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(s); return m ? m[1] : ""; };
+
+let D, key, hk, topic, es, lastEvt = 0, retry = 3000, lastDay = "", unread = 0, sending = false;
+let seen = new Set(), queue = Promise.resolve();
+let oldestN = null, noMore = false, loadingOld = false;
+
+// Everything lives on this phone: identity, private key (cannot be exported) and chat history.
+let dbp;
+const db = () => dbp || (dbp = new Promise((ok, no) => {
+  const r = indexedDB.open("justus", 3);
+  r.onupgradeneeded = () => {
+    const d = r.result, t = r.transaction;
+    if (!d.objectStoreNames.contains("k")) d.createObjectStore("k");
+    const m = d.objectStoreNames.contains("m") ? t.objectStore("m") : d.createObjectStore("m", { keyPath: "n", autoIncrement: true });
+    if (!m.indexNames.contains("id")) m.createIndex("id", "id");
+  };
+  r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); dbp = null; }; ok(d); };
+  r.onerror = () => { dbp = null; no(r.error); };
+}));
+const req = q => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+async function idb(mode, k, v) { const s = (await db()).transaction("k", mode).objectStore("k"); return req(v === undefined ? s.get(k) : s.put(v, k)); }
+async function putMsg(r) {
+  const s = (await db()).transaction("m", "readwrite").objectStore("m");
+  const ex = await req(s.index("id").get(r.id)); if (ex) return ex;   // never store the same message twice
+  r.n = await req(s.add(r)); return r;
+}
+async function clearMsgs() { await req((await db()).transaction("m", "readwrite").objectStore("m").clear()); }
+async function page(before, limit) {
+  const s = (await db()).transaction("m").objectStore("m");
+  return new Promise((ok, no) => {
+    const out = [], c = s.openCursor(before ? IDBKeyRange.upperBound(before, true) : null, "prev");
+    c.onsuccess = () => { const cur = c.result; if (cur && out.length < limit) { out.push(cur.value); cur.continue(); } else ok(out.reverse()); };
+    c.onerror = () => no(c.error);
+  });
+}
+let sv;
+async function saveNow() { clearTimeout(sv); D.ids = D.ids.slice(-1500); try { await idb("readwrite", "d", D); } catch (e) {} }
+function save() { clearTimeout(sv); sv = setTimeout(saveNow, 400); }
+
+async function seal(k, o) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return b64(iv) + "." + b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, enc.encode(JSON.stringify(o))));
+}
+async function unseal(k, iv, ct) {
+  return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, k, unb64(ct))));
+}
+async function post(kind, k, o) {
+  const body = kind + "." + (await seal(k, o));
+  const r = await fetch(`${RELAY}/${topic}`, { method: "POST", body });
+  if (!r.ok) throw r.status;
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  return Object.assign({ event: "message", time: Math.floor(Date.now() / 1000) }, j, { message: body });
+}
+const feed = m => { queue = queue.then(() => onRelay(m)).catch(() => {}); };
+
+// Chat key = agreement between the two phones' private keys. The invite key can't read the chat.
+async function derive(pub) {
+  const raw = unb64(pub); if (raw.length !== 65) throw new Error("bad key");
+  const pk = await crypto.subtle.importKey("raw", raw, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  return crypto.subtle.deriveKey({ name: "ECDH", public: pk }, D.priv, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function setupKeys() {
+  topic = "ju" + b64u(await sha("topic" + D.K)).slice(0, 30);
+  hk = await crypto.subtle.importKey("raw", await sha("hk" + D.K), "AES-GCM", false, ["encrypt", "decrypt"]);
+  if (D.partner) key = await derive(D.partner.pub);
+}
+
+let toastT;
+function toast(t) { const e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 2600); }
+async function shareInvite() {
+  const url = location.origin + location.pathname + "#j=" + D.K;
+  try { if (navigator.share) { await navigator.share({ title: "Just Us", text: "Join me on Just Us", url }); return; } }
+  catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); toast("Invite link copied"); } catch (e) { prompt("Copy this link:", url); }
+}
+function showEmpty() {
+  const e = document.createElement("div"); e.id = "empty";
+  if (!D.partner && D.role === "a") {
+    const p = document.createElement("p"); p.textContent = "Send this private invite link to your person. It stops working once they join.";
+    const b = document.createElement("button"); b.textContent = "Share invite link"; b.onclick = shareInvite;
+    e.append(p, b);
+  } else e.textContent = D.partner ? "No messages yet. Say hi 👋" : "Joining… this finishes when the person who invited you opens the app.";
+  $("log").append(e);
+}
+function clearUI() { $("log").textContent = ""; lastDay = ""; showEmpty(); }
+function setWaiting(w) {
+  $("msg").disabled = w; $("send").disabled = w;
+  $("msg").placeholder = w ? "Chat starts when your person joins" : "Message";
+  if (w) { $("pname").textContent = "Just Us"; $("av").textContent = "❤"; $("status").textContent = D.role === "a" ? "waiting for them to join" : "connecting…"; }
+}
+function ui() {
+  const p = D.partner; setWaiting(!p);
+  if (p) { $("pname").textContent = p.name; $("av").textContent = [...p.name][0].toUpperCase(); }
+  $("inv").hidden = !!p || D.role !== "a"; $("sec").hidden = $("wipe").hidden = !p;
+  if (p) renderStatus();
+}
+
+function renderStatus() {
+  if (!D || !D.partner) return;
+  const t = Date.now(), p = D.plast; let s = "";
+  if (p) { if (t - p < 120000) s = "active just now"; else { const d = dayLabel(p); s = `last seen ${d === "Today" ? "today" : d === "Yesterday" ? "yesterday" : d} at ${tm(p)}`; } }
+  $("status").textContent = s;
+}
+function updateTicks() {
+  const els = [...document.querySelectorAll(".m")], ri = D.prd ? els.findIndex(e => e.dataset.id === D.prd) : -1;
+  els.forEach((el, i) => {
+    if (!el.classList.contains("me")) return;
+    const k = el.querySelector(".tick"), read = i <= ri;
+    k.textContent = read ? "✓✓" : "✓"; k.classList.toggle("read", read);
+  });
+}
+let rdT;
+function markRead() {
+  if (document.hidden) return;
+  unread = 0; document.title = "Just Us";
+  const id = D.lastIn; if (!id || id === D.myrd || !key) return;
+  clearTimeout(rdT);
+  rdT = setTimeout(async () => { if (document.hidden) return; try { await post("c", key, { t: "r", s: D.role, id }); D.myrd = id; save(); } catch (e) {} }, 1200);
+}
+function notify() {
+  if (!document.hidden) return;
+  unread++; document.title = `(${unread}) Just Us`;
+  if (window.Notification && Notification.permission === "granted" && navigator.serviceWorker)
+    navigator.serviceWorker.ready.then(r => r.showNotification(D.partner.name, { body: "New message", icon: "icon-192.png", tag: "msg" })).catch(() => {});
+}
+
+function daySep(ts) { const s = document.createElement("div"); s.className = "day"; s.dataset.day = new Date(ts).toDateString(); s.textContent = dayLabel(ts); return s; }
+function buildMsg(r) {
+  const el = document.createElement("div"); el.className = "m" + (r.s === D.role ? " me" : ""); el.dataset.id = r.id;
+  const t = document.createElement("span"); t.textContent = r.x;
+  const meta = document.createElement("span"); meta.className = "meta"; meta.textContent = tm(r.ts);
+  if (r.s === D.role) { const k = document.createElement("i"); k.className = "tick"; meta.append(k); }
+  el.append(t, meta); return el;
+}
+function addMsg(r) {
+  const log = $("log"), stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 80;
+  if (document.querySelector(`.m[data-id="${CSS.escape(r.id)}"]`)) return;   // already on screen
+  const em = $("empty"); if (em) em.remove();
+  const day = new Date(r.ts).toDateString();
+  if (day !== lastDay) { lastDay = day; log.append(daySep(r.ts)); }
+  log.append(buildMsg(r));
+  if (oldestN == null) oldestN = r.n;
+  updateTicks();
+  if (stick || r.s === D.role) log.scrollTop = log.scrollHeight;
+}
+function prepend(rows) {
+  const log = $("log"), frag = document.createDocumentFragment(); let d = "";
+  const em = $("empty"); if (em) em.remove();
+  rows.forEach(r => { const day = new Date(r.ts).toDateString(); if (day !== d) { d = day; frag.append(daySep(r.ts)); } frag.append(buildMsg(r)); });
+  const first = log.querySelector(".day"); if (first && first.dataset.day === d) first.remove();
+  const h = log.scrollHeight, t = log.scrollTop;
+  log.prepend(frag); log.scrollTop = t + (log.scrollHeight - h);
+}
+async function loadLatest() {
+  const rows = await page(null, 300); clearUI();
+  if (rows.length) {
+    prepend(rows); lastDay = new Date(rows[rows.length - 1].ts).toDateString(); oldestN = rows[0].n;
+    $("log").scrollTop = $("log").scrollHeight; updateTicks();
+  }
+  if (rows.length < 300) noMore = true;
+}
+async function migrate() {
+  if (!D.hist) return;
+  for (const r of D.hist) await putMsg({ id: r.id, s: r.s, x: r.x, ts: r.ts });
+  for (let i = D.hist.length - 1; i >= 0; i--) if (D.hist[i].s !== D.role) { D.lastIn = D.hist[i].id; break; }
+  delete D.hist; await saveNow();
+}
+
+async function onChat(d, m) {
+  if (d.s !== D.role) D.plast = Math.max(D.plast || 0, (m.time || 0) * 1000);
+  if (d.t === "m" && typeof d.x === "string") {
+    const r = await putMsg({ id: m.id, s: d.s, x: d.x, ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
+    if (d.s !== D.role) D.lastIn = m.id;
+    addMsg(r);
+    if (d.s !== D.role) { notify(); markRead(); }
+  } else if (d.t === "r" && d.s !== D.role) { D.prd = d.id; updateTicks(); }
+  else if (d.t === "x") { await clearMsgs(); D.lastIn = ""; D.prd = ""; oldestN = null; noMore = false; clearUI(); }
+  renderStatus();
+}
+// Pairing: the first valid hello is accepted, later ones from anyone else are ignored.
+async function onHandshake(d, m) {
+  const fresh = Date.now() / 1000 - m.time < 300;
+  if (D.role === "a" && d.t === "hello" && d.pub) {
+    let welcome = false;
+    if (!D.partner) {
+      const k = await derive(d.pub);   // throws on a bad key, so junk can never take the seat
+      D.partner = { name: [...String(d.name || "Them")].slice(0, 40).join(""), pub: d.pub }; key = k; clearUI(); ui(); welcome = true;
+    } else if (D.partner.pub === d.pub && fresh) welcome = true;
+    if (welcome) post("h", hk, { t: "welcome", name: D.name, pub: D.pub, to: d.pub }).catch(() => {});
+  } else if (D.role === "b" && d.t === "welcome" && d.to === D.pub && !D.partner && d.pub) {
+    const k = await derive(d.pub);
+    D.partner = { name: [...String(d.name || "Them")].slice(0, 40).join(""), pub: d.pub }; key = k; clearUI(); ui();
+  }
+}
+async function onRelay(m) {
+  if (!m || !m.id || seen.has(m.id)) return;
+  const [k, iv, ct] = String(m.message || "").split(".");
+  if (!ct) { seen.add(m.id); return; }
+  if (k === "c" && !key) return;
+  seen.add(m.id); D.ids.push(m.id); D.since = Math.max(D.since || 0, (m.time || 0) - 2);
+  try {
+    if (k === "h") await onHandshake(await unseal(hk, iv, ct), m);
+    else if (k === "c") await onChat(await unseal(key, iv, ct), m);
+  } catch (e) {}
+  await saveNow();
+}
+function listen() {
+  if (es) es.close();
+  lastEvt = Date.now();
+  const e = es = new EventSource(`${RELAY}/${topic}/sse?since=${D.since || "all"}`), alive = () => { lastEvt = Date.now(); };
+  ["open", "keepalive"].forEach(n => e.addEventListener(n, alive));
+  e.onmessage = ev => { alive(); let m; try { m = JSON.parse(ev.data); } catch (_) { return; } if (m.event === "message") feed(m); };
+  e.onopen = () => { $("net").hidden = true; retry = 3000; };
+  e.onerror = () => {
+    $("net").hidden = false;
+    if (e.readyState === 2 && es === e) { retry = Math.min(retry * 2, 60000); setTimeout(() => { if (es === e) listen(); }, retry); }
+  };
+}
+const wake = () => { if (es && (es.readyState !== 1 || Date.now() - lastEvt > 60000)) listen(); };
+function hello() { if (D.role === "b" && !D.partner) post("h", hk, { t: "hello", name: D.name, pub: D.pub }).catch(() => {}); }
+
+async function start() {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser never to evict the chat
+  seen = new Set(D.ids); await setupKeys();
+  $("setup").hidden = true; $("chat").hidden = false;
+  await migrate(); await loadLatest(); ui(); renderStatus();
+  listen(); hello(); markRead();
+  setInterval(() => { if (!document.hidden) hello(); }, 30000);
+  setInterval(renderStatus, 5000);
+  setInterval(() => { if (!document.hidden) wake(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); markRead(); } });
+  addEventListener("online", wake);
+  if (navigator.serviceWorker) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+function fatal(t) { $("chat").hidden = true; $("setup").hidden = false; $("err").textContent = t; $("go").disabled = true; $("name").hidden = $("link").hidden = true; }
+
+// One-time setup: just your name.
+$("go").onclick = async () => {
+  const name = [...$("name").value.trim()].slice(0, 40).join(""), pasted = $("link").value.trim(), inv = INV0 || parseInv(pasted), err = t => $("err").textContent = t;
+  if (!name) return err("Enter your name.");
+  if (pasted && !inv) return err("That invite link does not look right.");
+  if (BADINV && !inv) return err("Paste the full invite link first.");
+  $("go").disabled = true; err("Setting up…");
+  try { if (window.Notification && Notification.permission === "default") { const p = Notification.requestPermission(); if (p && p.catch) p.catch(() => {}); } } catch (e) {}
+  try {
+    const kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+    D = { role: inv ? "b" : "a", K: inv || b64u(crypto.getRandomValues(new Uint8Array(32))), name, priv: kp.privateKey,
+      pub: b64(await crypto.subtle.exportKey("raw", kp.publicKey)), partner: null, ids: [], lastIn: "", since: 0, prd: "", myrd: "", plast: 0 };
+    await idb("readwrite", "d", D);
+    await start();
+  } catch (e) { err("Setup failed. Try again."); $("go").disabled = false; }
+};
+$("name").addEventListener("keydown", e => { if (e.key === "Enter") $("go").click(); });
+$("link").addEventListener("keydown", e => { if (e.key === "Enter") $("go").click(); });
+
+function grow() { const m = $("msg"); m.style.height = "auto"; m.style.height = Math.min(m.scrollHeight, 120) + "px"; }
+$("msg").addEventListener("input", grow);
+$("msg").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); doSend(); }
+});
+$("send").addEventListener("pointerdown", e => e.preventDefault());
+$("send").onclick = doSend;
+async function doSend() {
+  const t = $("msg").value.trim(); if (!t || !key || sending) return;
+  sending = true; $("msg").value = ""; grow();
+  const parts = chunks(t); let i = 0;
+  try { for (; i < parts.length; i++) feed(await post("c", key, { t: "m", s: D.role, x: parts[i], ts: Date.now() })); }
+  catch (e) {
+    const rest = parts.slice(i).join(""), cur = $("msg").value;
+    $("msg").value = rest + (cur ? "\n" + cur : ""); grow();
+    toast(e === 429 ? "Sending too fast. Wait a moment." : "Not sent. Check your connection.");
+  }
+  sending = false;
+}
+
+$("menuBtn").onclick = () => $("menu").hidden = !$("menu").hidden;
+document.addEventListener("click", e => { if (!e.target.closest("#menuBtn")) $("menu").hidden = true; });
+$("inv").onclick = shareInvite;
+$("sec").onclick = async () => {
+  const h = await sha([D.pub, D.partner.pub].sort().join("|"));
+  alert("Both phones should show the same code:\n\n" + [...h.slice(0, 10)].map(x => x.toString(16).padStart(2, "0")).join("").match(/.{5}/g).join(" "));
+};
+$("wipe").onclick = async () => {
+  if (!confirm("Delete all messages for both of you?")) return;
+  try { feed(await post("c", key, { t: "x", s: D.role })); } catch (e) { toast("Could not clear. Try again."); }
+};
+$("reset").onclick = async () => {
+  if (!confirm("Delete the saved chat on this phone and start over with a new invite link? Your person will need to reset too.")) return;
+  try { (await db()).close(); dbp = null; } catch (e) {}
+  const r = indexedDB.deleteDatabase("justus"); r.onsuccess = r.onerror = r.onblocked = () => location.replace(location.pathname);
+};
+
+$("log").addEventListener("scroll", async () => {
+  const log = $("log"); if (log.scrollTop > 150 || loadingOld || noMore || oldestN == null) return;
+  loadingOld = true;
+  try { const rows = await page(oldestN, 200); if (rows.length) { oldestN = rows[0].n; prepend(rows); updateTicks(); } if (rows.length < 200) noMore = true; } catch (e) {}
+  loadingOld = false;
+});
+
+(async () => {
+  if (!window.crypto || !crypto.subtle || !window.indexedDB) return fatal("This app needs a secure (https) address and an up-to-date browser.");
+  try { D = await idb("readonly", "d"); } catch (e) { return fatal("Storage is unavailable. Turn off private browsing and try again."); }
+  if (D && D.K) { try { await start(); } catch (e) { fatal("Something went wrong opening the chat. Reload to try again."); } return; }
+  $("sub").textContent = INV0 ? "You were invited to a private chat. Enter your name to join."
+    : BADINV ? "That invite link looks cut off. Paste the full link below, or ask for a new one."
+    : "A private chat for two. Enter your name. If someone sent you an invite link, paste it below.";
+  $("go").textContent = INV0 ? "Join chat" : "Start chat";
+  $("link").hidden = !!INV0;
+  $("setup").hidden = false;
+})();
+</script>
+</body>
+</html>
