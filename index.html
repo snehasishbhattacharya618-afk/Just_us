@@ -74,16 +74,17 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
 .sp-heart i+i{animation-delay:1.2s}
 .sp-word,.sp-sub{position:relative;z-index:2}
 .sp-word{font:600 2.1rem Georgia,serif;color:#f3eef6;letter-spacing:.06em;opacity:0;animation:rise .9s .45s ease-out forwards}
-.sp-hint{position:relative;z-index:2;margin-top:8px;font-size:.9rem;color:#d98ca3;opacity:0;animation:rise .6s ease-out forwards}
 .sp-sub{font-size:.8rem;color:#9a93ad;letter-spacing:.3em;text-transform:uppercase;opacity:0;animation:rise .9s .9s ease-out forwards}
 @keyframes beat{0%,100%{transform:scale(1)}14%{transform:scale(1.13)}28%{transform:scale(1)}42%{transform:scale(1.08)}70%{transform:scale(1)}}
 @keyframes ripple{0%{transform:scale(.8);opacity:.75}100%{transform:scale(1.9);opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.sp-heart svg,.sp-heart i{animation:none}.sp-heart i{display:none}.sp-word,.sp-sub{animation:none;opacity:1}}
+#upd{position:fixed;left:12px;right:12px;bottom:84px;z-index:30;background:var(--mine);color:var(--onmine);padding:12px 16px;border-radius:14px;font-weight:600;text-align:center;cursor:pointer;box-shadow:0 2px 10px #0006}
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><div class="sp-heart"><i></i><i></i><svg viewBox="0 0 100 98.2" aria-hidden="true"><path fill="#d98ca3" d="M93.9 54.3 L94.7 52.7 L95.4 51.1 L96.1 49.4 L96.7 47.7 L97.4 45.9 L97.9 44.1 L98.5 42.2 L98.9 40.3 L99.3 38.3 L99.6 36.2 L99.8 34.1 L100.0 32.0 L100.0 29.9 L99.9 27.7 L99.7 25.6 L99.4 23.4 L98.9 21.3 L98.4 19.2 L97.6 17.1 L96.7 15.1 L95.7 13.1 L94.5 11.3 L93.2 9.5 L91.8 7.9 L90.2 6.4 L88.5 5.0 L86.7 3.8 L84.8 2.8 L82.8 1.9 L80.7 1.2 L78.5 0.6 L76.4 0.2 L74.2 0.0 L71.9 0.0 L69.7 0.1 L67.5 0.4 L65.3 0.8 L63.2 1.4 L61.1 2.1 L59.0 3.0 L57.1 4.0 L55.2 5.1 L53.3 6.4 L51.6 7.9 L50.0 10.4 L48.4 7.9 L46.7 6.4 L44.8 5.1 L42.9 4.0 L41.0 3.0 L38.9 2.1 L36.8 1.4 L34.7 0.8 L32.5 0.4 L30.3 0.1 L28.1 0.0 L25.8 0.0 L23.6 0.2 L21.5 0.6 L19.3 1.2 L17.2 1.9 L15.2 2.8 L13.3 3.8 L11.5 5.0 L9.8 6.4 L8.2 7.9 L6.8 9.5 L5.5 11.3 L4.3 13.1 L3.3 15.1 L2.4 17.1 L1.6 19.2 L1.1 21.3 L0.6 23.4 L0.3 25.6 L0.1 27.7 L0.0 29.9 L0.0 32.0 L0.2 34.1 L0.4 36.2 L0.7 38.3 L1.1 40.3 L1.5 42.2 L2.1 44.1 L2.6 45.9 L3.3 47.7 L3.9 49.4 L4.6 51.1 L5.3 52.7 L6.1 54.3 L6.9 55.8 L7.7 57.2 L8.5 58.6 L9.3 60.0 L10.1 61.3 L11.0 62.6 L11.8 63.8 L12.7 65.0 L13.6 66.1 L14.4 67.2 L15.3 68.3 L16.2 69.3 L17.0 70.4 L17.9 71.3 L18.8 72.3 L19.7 73.2 L20.6 74.1 L21.5 75.0 L22.4 75.9 L23.3 76.7 L24.2 77.6 L25.1 78.4 L26.0 79.2 L26.9 79.9 L27.8 80.7 L28.8 81.5 L29.7 82.2 L30.6 83.0 L31.6 83.7 L32.6 84.4 L33.6 85.2 L34.6 85.9 L35.6 86.6 L36.6 87.3 L37.7 88.1 L38.8 88.8 L39.9 89.5 L41.0 90.3 L42.2 91.1 L43.4 91.9 L44.6 92.8 L45.9 93.7 L47.2 94.7 L48.5 95.9 L50.0 98.2 L51.5 95.9 L52.8 94.7 L54.1 93.7 L55.4 92.8 L56.6 91.9 L57.8 91.1 L59.0 90.3 L60.1 89.5 L61.2 88.8 L62.3 88.1 L63.4 87.3 L64.4 86.6 L65.4 85.9 L66.4 85.2 L67.4 84.4 L68.4 83.7 L69.4 83.0 L70.3 82.2 L71.2 81.5 L72.2 80.7 L73.1 79.9 L74.0 79.2 L74.9 78.4 L75.8 77.6 L76.7 76.7 L77.6 75.9 L78.5 75.0 L79.4 74.1 L80.3 73.2 L81.2 72.3 L82.1 71.3 L83.0 70.4 L83.8 69.3 L84.7 68.3 L85.6 67.2 L86.4 66.1 L87.3 65.0 L88.2 63.8 L89.0 62.6 L89.9 61.3 L90.7 60.0 L91.5 58.6 L92.3 57.2 L93.1 55.8Z"/></svg></div><div class="sp-word">Just Us</div><div class="sp-sub">only for two</div><div class="sp-hint" id="sphint" hidden>🔊 Tap for sound</div></div>
+<div id="upd" hidden>A new version is ready. Tap to update.</div>
+<div id="splash" aria-hidden="true"><div class="sp-heart"><i></i><i></i><svg viewBox="0 0 100 98.2" aria-hidden="true"><path fill="#d98ca3" d="M93.9 54.3 L94.7 52.7 L95.4 51.1 L96.1 49.4 L96.7 47.7 L97.4 45.9 L97.9 44.1 L98.5 42.2 L98.9 40.3 L99.3 38.3 L99.6 36.2 L99.8 34.1 L100.0 32.0 L100.0 29.9 L99.9 27.7 L99.7 25.6 L99.4 23.4 L98.9 21.3 L98.4 19.2 L97.6 17.1 L96.7 15.1 L95.7 13.1 L94.5 11.3 L93.2 9.5 L91.8 7.9 L90.2 6.4 L88.5 5.0 L86.7 3.8 L84.8 2.8 L82.8 1.9 L80.7 1.2 L78.5 0.6 L76.4 0.2 L74.2 0.0 L71.9 0.0 L69.7 0.1 L67.5 0.4 L65.3 0.8 L63.2 1.4 L61.1 2.1 L59.0 3.0 L57.1 4.0 L55.2 5.1 L53.3 6.4 L51.6 7.9 L50.0 10.4 L48.4 7.9 L46.7 6.4 L44.8 5.1 L42.9 4.0 L41.0 3.0 L38.9 2.1 L36.8 1.4 L34.7 0.8 L32.5 0.4 L30.3 0.1 L28.1 0.0 L25.8 0.0 L23.6 0.2 L21.5 0.6 L19.3 1.2 L17.2 1.9 L15.2 2.8 L13.3 3.8 L11.5 5.0 L9.8 6.4 L8.2 7.9 L6.8 9.5 L5.5 11.3 L4.3 13.1 L3.3 15.1 L2.4 17.1 L1.6 19.2 L1.1 21.3 L0.6 23.4 L0.3 25.6 L0.1 27.7 L0.0 29.9 L0.0 32.0 L0.2 34.1 L0.4 36.2 L0.7 38.3 L1.1 40.3 L1.5 42.2 L2.1 44.1 L2.6 45.9 L3.3 47.7 L3.9 49.4 L4.6 51.1 L5.3 52.7 L6.1 54.3 L6.9 55.8 L7.7 57.2 L8.5 58.6 L9.3 60.0 L10.1 61.3 L11.0 62.6 L11.8 63.8 L12.7 65.0 L13.6 66.1 L14.4 67.2 L15.3 68.3 L16.2 69.3 L17.0 70.4 L17.9 71.3 L18.8 72.3 L19.7 73.2 L20.6 74.1 L21.5 75.0 L22.4 75.9 L23.3 76.7 L24.2 77.6 L25.1 78.4 L26.0 79.2 L26.9 79.9 L27.8 80.7 L28.8 81.5 L29.7 82.2 L30.6 83.0 L31.6 83.7 L32.6 84.4 L33.6 85.2 L34.6 85.9 L35.6 86.6 L36.6 87.3 L37.7 88.1 L38.8 88.8 L39.9 89.5 L41.0 90.3 L42.2 91.1 L43.4 91.9 L44.6 92.8 L45.9 93.7 L47.2 94.7 L48.5 95.9 L50.0 98.2 L51.5 95.9 L52.8 94.7 L54.1 93.7 L55.4 92.8 L56.6 91.9 L57.8 91.1 L59.0 90.3 L60.1 89.5 L61.2 88.8 L62.3 88.1 L63.4 87.3 L64.4 86.6 L65.4 85.9 L66.4 85.2 L67.4 84.4 L68.4 83.7 L69.4 83.0 L70.3 82.2 L71.2 81.5 L72.2 80.7 L73.1 79.9 L74.0 79.2 L74.9 78.4 L75.8 77.6 L76.7 76.7 L77.6 75.9 L78.5 75.0 L79.4 74.1 L80.3 73.2 L81.2 72.3 L82.1 71.3 L83.0 70.4 L83.8 69.3 L84.7 68.3 L85.6 67.2 L86.4 66.1 L87.3 65.0 L88.2 63.8 L89.0 62.6 L89.9 61.3 L90.7 60.0 L91.5 58.6 L92.3 57.2 L93.1 55.8Z"/></svg></div><div class="sp-word">Just Us</div><div class="sp-sub">only for two</div></div>
 <div id="setup" hidden>
   <h1>Just Us</h1>
   <p id="sub"></p>
@@ -103,8 +104,7 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
       <button id="sec">Security code</button>
       <button id="wipe">Clear chat for both</button>
       <button id="reset">Reset this phone</button>
-      <button id="snd"></button>
-      <div id="ver">Version 7 · sound hint</div>
+      <div id="ver">Version 9 · faster start, no sound</div>
     </div>
   </header>
   <div id="net" hidden>Reconnecting…</div>
@@ -150,41 +150,14 @@ function chunks(t) {
 }
 
 // Opening screen: Android shows its own still heart first, then this animated one takes over.
-let splashMin = matchMedia("(prefers-reduced-motion: reduce)").matches ? 500 : 2000;
+let splashStart = performance.now(), splashDur = matchMedia("(prefers-reduced-motion: reduce)").matches ? 500 : 1300;
+requestAnimationFrame(() => requestAnimationFrame(() => { splashStart = performance.now(); }));   // count from the first painted frame
 function hideSplash() {
   const e = $("splash"); if (!e || e.dataset.go) return; e.dataset.go = 1;
-  (function wait() { if (performance.now() < splashMin) return setTimeout(wait, 100); e.classList.add("out"); setTimeout(() => e.remove(), 650); })();
+  (function wait() { if (performance.now() < splashStart + splashDur) return setTimeout(wait, 80); e.classList.add("out"); setTimeout(() => e.remove(), 650); })();
 }
 setTimeout(hideSplash, 5000);   // safety: never get stuck on the opening screen
 
-// Startup heartbeat: synthesized "lub-dub" (no sound file), timed to the beating heart.
-const soundOn = () => { try { return localStorage.getItem("justus-sound") !== "off"; } catch (e) { return true; } };
-function beat(ac, t, vol) {
-  [[0, 1, 1], [0.36, 0.72, 1.18]].forEach(([dt, g, f]) => {
-    const o = ac.createOscillator(), o2 = ac.createOscillator(), a = ac.createGain(), g2 = ac.createGain(), w = t + dt;
-    o.type = "sine"; o2.type = "triangle"; g2.gain.value = 0.35;
-    o.frequency.setValueAtTime(95 * f, w); o.frequency.exponentialRampToValueAtTime(42 * f, w + 0.18);
-    o2.frequency.setValueAtTime(190 * f, w); o2.frequency.exponentialRampToValueAtTime(84 * f, w + 0.18);   // higher part so small phone speakers can play it
-    o2.connect(g2); g2.connect(a); o.connect(a); a.connect(ac.destination);
-    a.gain.setValueAtTime(0.0001, w); a.gain.exponentialRampToValueAtTime(vol * g, w + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, w + 0.3);
-    o.start(w); o2.start(w); o.stop(w + 0.32); o2.stop(w + 0.32);
-  });
-}
-function startupBeat() {
-  if (!soundOn()) return;
-  let ac, played = false; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-  const go = () => {
-    const sp = $("splash"); if (played || ac.state !== "running" || !sp || sp.classList.contains("out")) return;
-    played = true; $("sphint").hidden = true;
-    const a = document.getAnimations().find(x => x.animationName === "beat");   // line the first thump up with the heart
-    let wait = a ? 1300 - (a.currentTime % 1300) : 100; if (a && wait < 60) wait += 1300;
-    const t = ac.currentTime + wait / 1000; beat(ac, t, 0.6); if (a) beat(ac, t + 1.3, 0.6);
-  };
-  ac.resume().then(go).catch(() => {});
-  setTimeout(() => { if (ac.state !== "running" && !played && $("splash")) { $("sphint").hidden = false; splashMin = Math.max(splashMin, 3600); } }, 350);   // phone blocked the sound: ask for a tap and stay a bit longer
-  if (ac.state !== "running") addEventListener("pointerdown", () => ac.resume().then(go).catch(() => {}), { once: true, passive: true });   // phone blocked sound: first tap lets it play
-}
-startupBeat();
 
 // The invite key rides in the link after the # sign, which browsers never send to any server.
 const rawJ = new URLSearchParams(location.hash.slice(1)).get("j");
@@ -455,7 +428,11 @@ async function start() {
   setInterval(() => { if (!document.hidden) wake(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); markRead(); } });
   addEventListener("online", wake);
-  if (navigator.serviceWorker) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.addEventListener("message", e => { if (e.data === "updated") $("upd").hidden = false; });
+    $("upd").onclick = () => location.reload();
+  }
 }
 function fatal(t) { $("chat").hidden = true; $("setup").hidden = false; $("err").textContent = t; $("go").disabled = true; $("name").hidden = $("link").hidden = true; }
 
@@ -599,12 +576,6 @@ $("micBtn").onclick = startRec; $("recX").onclick = () => stopRec(false); $("rec
 
 $("menuBtn").onclick = () => $("menu").hidden = !$("menu").hidden;
 document.addEventListener("click", e => { if (!e.target.closest("#menuBtn")) $("menu").hidden = true; });
-function sndLabel() { $("snd").textContent = "Opening sound: " + (soundOn() ? "On" : "Off"); }
-$("snd").onclick = () => {
-  const on = !soundOn(); try { localStorage.setItem("justus-sound", on ? "on" : "off"); } catch (e) {} sndLabel();
-  if (on) try { const ac = new (window.AudioContext || window.webkitAudioContext)(); beat(ac, ac.currentTime + 0.05, 0.6); setTimeout(() => ac.close(), 1500); } catch (e) {}
-};
-sndLabel();
 $("inv").onclick = shareInvite;
 $("sec").onclick = async () => {
   const h = await sha([D.pub, D.partner.pub].sort().join("|"));
