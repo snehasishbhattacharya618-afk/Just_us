@@ -80,6 +80,25 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.sp-heart svg,.sp-heart i{animation:none}.sp-heart i{display:none}.sp-word,.sp-sub{animation:none;opacity:1}}
 #upd{position:fixed;left:12px;right:12px;bottom:84px;z-index:30;background:var(--mine);color:var(--onmine);padding:12px 16px;border-radius:14px;font-weight:600;text-align:center;cursor:pointer;box-shadow:0 2px 10px #0006}
+#ap{position:fixed;inset:0;z-index:40;background:#000a;display:grid;place-items:center;padding:16px}
+#ap .card{background:var(--panel);color:var(--text);border-radius:18px;padding:18px;max-width:380px;width:100%;max-height:92%;overflow:auto;border:1px solid var(--line)}
+#ap h2{margin:0 0 8px;font:600 1.2rem Georgia,serif}#ap ol{padding-left:20px;margin:8px 0}#ap li{margin:6px 0}
+#ap .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#ap .row>*{flex:1;min-width:120px;text-align:center;border-radius:12px;padding:12px;background:var(--theirs);color:var(--text);border:0;font-weight:600;text-decoration:none;cursor:pointer}
+#ap .row .main{background:var(--mine);color:var(--onmine)}
+#ap .small{font-size:.8rem;color:var(--mute);margin:10px 0 0}#ap code{word-break:break-all;color:var(--text)}
+.m{touch-action:pan-y;position:relative}
+.m::before{content:"↩";position:absolute;left:-30px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:1.2rem;opacity:var(--sw,0)}
+.m .q{display:block;border-left:3px solid var(--onmine);background:#0000001a;border-radius:8px;padding:4px 8px;margin:0 0 5px;font-size:.85rem;cursor:pointer;white-space:normal}
+.m:not(.me) .q{border-left-color:var(--mine)}
+.m .q b{display:block;font-size:.75rem;opacity:.85}
+.m .q span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.85}
+.m.flash{animation:flash 1.3s ease-out}@keyframes flash{0%,40%{box-shadow:0 0 0 3px var(--mine)}100%{box-shadow:0 1px 1px #0002}}
+#rb{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 14px;background:var(--panel);border-top:1px solid var(--line)}
+#rb .q{flex:1;min-width:0;border-left:3px solid var(--mine);padding:2px 10px}
+#rb .q b{display:block;color:#c0587f;font-size:.75rem}
+#rb .q span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute);font-size:.85rem}
+#rbX{background:none;border:0;font-size:1.3rem;color:var(--mute);padding:6px 12px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -103,13 +122,28 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
       <button id="inv">Invite link</button>
       <button id="sec">Security code</button>
       <button id="wipe">Clear chat for both</button>
+      <button id="alerts">Alerts when app is closed</button>
       <button id="reset">Reset this phone</button>
-      <div id="ver">Version 9 · faster start, no sound</div>
+      <div id="ver">Version 11 · reply, 12-hour time</div>
     </div>
   </header>
   <div id="net" hidden>Reconnecting…</div>
   <div id="log" role="log" aria-live="polite"></div>
+  <div id="ap" hidden><div class="card">
+    <h2>Alerts when the app is closed</h2>
+    <ol>
+      <li>Install the free <b>ntfy</b> app (one time).</li>
+      <li>Tap <b>Open ntfy</b>, then press <b>Subscribe</b>.</li>
+      <li>Phone settings → Apps → ntfy → Battery → choose <b>Unrestricted</b>.</li>
+      <li>Tap <b>Send test alert</b>. A notification should pop up.</li>
+    </ol>
+    <div class="row"><a id="apInstall" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Install ntfy</a><a id="apOpen" class="main" href="#">Open ntfy</a></div>
+    <div class="row"><button id="apTest">Send test alert</button><button id="apClose">Close</button></div>
+    <p class="small" id="apState"></p>
+    <p class="small">If Open ntfy does nothing: in ntfy tap + and enter this name: <code id="apTopic"></code> <button id="apCopy" style="border:0;background:none;color:var(--mine);font-weight:600">Copy</button></p>
+  </div></div>
   <div id="lb" hidden><img id="lbImg" alt="Photo"></div>
+  <div id="rb" hidden><div class="q"><b id="rbWho"></b><span id="rbTxt"></span></div><button id="rbX" aria-label="Cancel reply">✕</button></div>
   <div id="bar">
     <input id="file" type="file" accept="image/*" hidden>
     <button id="photoBtn" class="ib" aria-label="Send photo"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5z"/></svg></button>
@@ -131,18 +165,18 @@ const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const b64u = b => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const sha = async s => new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)));
-const tm = ts => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const tm = ts => new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/[\s\u202f]*(AM|PM)/i, (_, p) => " " + p.toLowerCase());
 function dayLabel(ts) {
   const d = new Date(ts), n = new Date(), y = new Date(n - 864e5);
   return d.toDateString() === n.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday"
     : d.toLocaleDateString([], { day: "numeric", month: "long", year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" });
 }
 // Long messages are split so every piece fits the relay limit, even Bengali text or emoji.
-function chunks(t) {
+function chunks(t, max = MAXB) {
   const out = []; let cur = "", n = 0;
   for (const ch of t) {
     const b = enc.encode(JSON.stringify(ch)).length - 2;
-    if (n + b > MAXB) { out.push(cur); cur = ""; n = 0; }
+    if (n + b > max) { out.push(cur); cur = ""; n = 0; }
     cur += ch; n += b;
   }
   if (cur) out.push(cur);
@@ -258,7 +292,7 @@ function showEmpty() {
   } else e.textContent = D.partner ? "No messages yet. Say hi 👋" : "Joining… this finishes when the person who invited you opens the app.";
   $("log").append(e);
 }
-function clearUI() { $("log").textContent = ""; lastDay = ""; showEmpty(); }
+function clearUI() { $("log").textContent = ""; lastDay = ""; byId.clear(); showEmpty(); }
 function setWaiting(w) {
   $("msg").disabled = $("send").disabled = $("micBtn").disabled = $("photoBtn").disabled = w;
   $("msg").placeholder = w ? "Chat starts when your person joins" : "Message";
@@ -268,7 +302,7 @@ function ui() {
   const p = D.partner; setWaiting(!p);
   if (p) { $("pname").textContent = p.name; $("av").textContent = [...p.name][0].toUpperCase(); }
   $("inv").hidden = !!p || D.role !== "a"; $("sec").hidden = $("wipe").hidden = !p;
-  if (p) renderStatus();
+  if (p) { renderStatus(); shareAlert(); }
 }
 
 function renderStatus() {
@@ -302,6 +336,7 @@ function notify() {
 
 function daySep(ts) { const s = document.createElement("div"); s.className = "day"; s.dataset.day = new Date(ts).toDateString(); s.textContent = dayLabel(ts); return s; }
 function buildMsg(r) {
+  byId.set(r.id, r);
   const el = document.createElement("div"); el.className = "m" + (r.s === D.role ? " me" : "") + (r.k ? " media " + r.k : ""); el.dataset.id = r.id;
   let t;
   if (r.k && r.b) {
@@ -314,6 +349,11 @@ function buildMsg(r) {
   } else { t = document.createElement("span"); t.textContent = r.k ? (r.wait && Date.now() - r.ts < 9e5 ? (r.k === "img" ? "📷 Receiving photo…" : "🎤 Receiving voice note…") : (r.k === "img" ? "📷 Photo did not arrive" : "🎤 Voice note did not arrive")) : r.x; }
   const meta = document.createElement("span"); meta.className = "meta"; meta.textContent = (r.k === "aud" && r.dur ? "🎤 " + fmt(r.dur) + " · " : "") + tm(r.ts);
   if (r.s === D.role) { const k = document.createElement("i"); k.className = "tick"; meta.append(k); }
+  if (r.q) {
+    const q = document.createElement("div"); q.className = "q"; q.dataset.to = r.q.id;
+    const b = document.createElement("b"); b.textContent = qWho(r.q.s);
+    const sp = document.createElement("span"); sp.textContent = r.q.x; q.append(b, sp); el.append(q);
+  }
   el.append(t, meta); return el;
 }
 function addMsg(r) {
@@ -353,7 +393,7 @@ async function migrate() {
 async function onChat(d, m) {
   if (d.s !== D.role) D.plast = Math.max(D.plast || 0, (m.time || 0) * 1000);
   if (d.t === "m" && typeof d.x === "string") {
-    const r = await putMsg({ id: m.id, s: d.s, x: d.x, ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
+    const r = await putMsg({ id: m.id, s: d.s, x: d.x, q: cleanQ(d.q), ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
     if (d.s !== D.role) D.lastIn = m.id;
     addMsg(r);
     if (d.s !== D.role) { notify(); markRead(); }
@@ -361,12 +401,15 @@ async function onChat(d, m) {
     const blob = d.s === D.role ? ownMedia.get(d.mid) : await assemble(d);
     ownMedia.delete(d.mid);
     const late = d.s !== D.role && !blob;   // pieces may still be on their way: the relay can replay them out of order
-    const r = await putMsg({ id: m.id, s: d.s, k: d.k, b: blob || null, w: d.w, h: d.h, dur: d.dur, wait: late ? 1 : 0, ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
+    const r = await putMsg({ id: m.id, s: d.s, k: d.k, b: blob || null, w: d.w, h: d.h, dur: d.dur, q: cleanQ(d.q), wait: late ? 1 : 0, ts: Number.isFinite(d.ts) ? d.ts : Date.now() });
     if (late) await putPart({ k: "meta:" + d.mid, mid: d.mid, n: d.n, mime: d.mime, id: m.id });
     if (d.s !== D.role) D.lastIn = m.id;
     addMsg(r);
     if (d.s !== D.role) { notify(); markRead(); }
   } else if (d.t === "r" && d.s !== D.role) { D.prd = d.id; updateTicks(); }
+  else if (d.t === "al" && d.s !== D.role && /^jua[A-Za-z0-9_-]{20,40}$/.test(d.topic || "")) {   // my person's private alert address
+    const first = !D.theirAlert; D.theirAlert = d.topic; if (first) { D.alSent = 0; shareAlert(); }
+  }
   else if (d.t === "x") { await clearMsgs(); D.lastIn = ""; D.prd = ""; oldestN = null; noMore = false; clearUI(); }
   renderStatus();
 }
@@ -447,7 +490,7 @@ $("go").onclick = async () => {
   try {
     const kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
     D = { role: inv ? "b" : "a", K: inv || b64u(crypto.getRandomValues(new Uint8Array(32))), name, priv: kp.privateKey,
-      pub: b64(await crypto.subtle.exportKey("raw", kp.publicKey)), partner: null, ids: [], lastIn: "", since: 0, prd: "", myrd: "", plast: 0 };
+      pub: b64(await crypto.subtle.exportKey("raw", kp.publicKey)), partner: null, ids: [], lastIn: "", since: 0, prd: "", myrd: "", plast: 0, myAlert: alertTopic() };
     await idb("readwrite", "d", D);
     await start();
   } catch (e) { err("Setup failed. Try again."); $("go").disabled = false; }
@@ -465,9 +508,11 @@ $("send").onclick = doSend;
 async function doSend() {
   const t = $("msg").value.trim(); if (!t || !key || sending) return;
   sending = true; $("msg").value = ""; grow(); syncBtns();
-  const parts = chunks(t); let i = 0;
-  try { for (; i < parts.length; i++) feed(await post("c", key, { t: "m", s: D.role, x: parts[i], ts: Date.now() })); }
+  const q = replyTo; setReply(null);
+  const parts = chunks(t, q ? 1800 : MAXB); let i = 0;
+  try { for (; i < parts.length; i++) feed(await post("c", key, Object.assign({ t: "m", s: D.role, x: parts[i], ts: Date.now() }, i === 0 && q ? { q } : {}))); alertPartner(); }
   catch (e) {
+    if (i === 0 && q) setReply(q);
     const rest = parts.slice(i).join(""), cur = $("msg").value;
     $("msg").value = rest + (cur ? "\n" + cur : ""); grow(); syncBtns();
     toast(e === 429 ? "Sending too fast. Wait a moment." : "Not sent. Check your connection.");
@@ -504,6 +549,7 @@ async function retryPending() {
 }
 async function sendMedia(k, blob, extra) {
   if (!key || sending) return; sending = true;
+  const q = replyTo; setReply(null); if (q) extra = Object.assign({}, extra, { q });
   const mid = b64u(crypto.getRandomValues(new Uint8Array(9)));
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -513,10 +559,10 @@ async function sendMedia(k, blob, extra) {
     if (sendsLeft() < n + 6) throw "limit";
     ownMedia.set(mid, blob);
     for (let i = 0; i < n; i++) { toast(`Sending ${i + 1} of ${n}…`); await rawPost(`f.${D.role}.${mid}.${i}.${n}.${b64(all.subarray(i * SL, (i + 1) * SL))}`); }
-    feed(await post("c", key, Object.assign({ t: "f", s: D.role, k, mid, n, mime: blob.type, ts: Date.now() }, extra)));
+    feed(await post("c", key, Object.assign({ t: "f", s: D.role, k, mid, n, mime: blob.type, ts: Date.now() }, extra))); alertPartner();
     $("toast").hidden = true;
   } catch (e) {
-    ownMedia.delete(mid);
+    ownMedia.delete(mid); if (q) setReply(q);
     toast(e === "limit" ? "Too many sends today on the free relay. Try again later." : e === 429 ? "Sending too fast. Try again in a minute." : "Not sent. Check your connection.");
   }
   sending = false;
@@ -574,6 +620,40 @@ async function startRec() {
 function stopRec(send) { if (rec && rec.mr.state !== "inactive") { rec.send = send; rec.mr.stop(); } }
 $("micBtn").onclick = startRec; $("recX").onclick = () => stopRec(false); $("recOk").onclick = () => stopRec(true);
 
+// Alerts when the app is closed: a tiny "New message" nudge through the free ntfy app. It never contains your messages.
+function alertTopic() { return "jua" + b64u(crypto.getRandomValues(new Uint8Array(20))); }
+async function shareAlert() {   // tell my person (encrypted) which alert address is mine
+  if (!key || !D.partner) return;
+  if (!D.myAlert) { D.myAlert = alertTopic(); save(); }
+  if (D.alSent && Date.now() - D.alSent < 3 * 864e5) return;
+  D.alSent = Date.now(); save();
+  try { feed(await post("c", key, { t: "al", s: D.role, topic: D.myAlert })); } catch (e) { D.alSent = 0; }
+}
+let lastAlert = 0;
+async function alertPartner() {
+  if (!D.theirAlert) return;
+  const now = Date.now();
+  if (now - lastAlert < 45000 || now - (D.plast || 0) < 90000) return;   // they are in the app, or I just nudged them
+  lastAlert = now;
+  try {
+    await fetch(RELAY + "/", { method: "POST", body: JSON.stringify({ topic: D.theirAlert, title: "Just Us", message: "New message", priority: 4, tags: ["heart"], click: location.origin + location.pathname }) });
+    (D.pubs = D.pubs || []).push(Date.now()); save();
+  } catch (e) {}
+}
+function openAlerts() {
+  if (!D.myAlert) { D.myAlert = alertTopic(); save(); }
+  $("apOpen").href = "ntfy://ntfy.sh/" + D.myAlert; $("apTopic").textContent = D.myAlert;
+  $("apState").textContent = D.theirAlert ? "Your person has shared their alert address, so they will get alerts when they are away." : "Waiting for your person to open the updated app, so it can share their alert address.";
+  $("ap").hidden = false;
+}
+$("alerts").onclick = openAlerts; $("apClose").onclick = () => $("ap").hidden = true;
+$("ap").onclick = e => { if (e.target === $("ap")) $("ap").hidden = true; };
+$("apTest").onclick = async () => {
+  try { const r = await fetch(RELAY + "/", { method: "POST", body: JSON.stringify({ topic: D.myAlert, title: "Just Us", message: "Test alert: it works 💗", priority: 4, tags: ["heart"] }) }); toast(r.ok ? "Test alert sent. Check your notifications." : "Could not send the test."); }
+  catch (e) { toast("Could not send the test. Check your connection."); }
+};
+$("apCopy").onclick = async () => { try { await navigator.clipboard.writeText(D.myAlert); toast("Copied"); } catch (e) { prompt("Copy this name:", D.myAlert); } };
+
 $("menuBtn").onclick = () => $("menu").hidden = !$("menu").hidden;
 document.addEventListener("click", e => { if (!e.target.closest("#menuBtn")) $("menu").hidden = true; });
 $("inv").onclick = shareInvite;
@@ -591,12 +671,57 @@ $("reset").onclick = async () => {
   const r = indexedDB.deleteDatabase("justus"); r.onsuccess = r.onerror = r.onblocked = () => location.replace(location.pathname);
 };
 
-$("log").addEventListener("scroll", async () => {
-  const log = $("log"); if (log.scrollTop > 150 || loadingOld || noMore || oldestN == null) return;
-  loadingOld = true;
-  try { const rows = await page(oldestN, 200); if (rows.length) { oldestN = rows[0].n; prepend(rows); updateTicks(); } if (rows.length < 200) noMore = true; } catch (e) {}
-  loadingOld = false;
-});
+async function loadOlder() {
+  if (loadingOld || noMore || oldestN == null) return false; loadingOld = true;
+  try { const rows = await page(oldestN, 200); if (rows.length) { oldestN = rows[0].n; prepend(rows); updateTicks(); } if (rows.length < 200) noMore = true; return rows.length > 0; }
+  catch (e) { return false; } finally { loadingOld = false; }
+}
+$("log").addEventListener("scroll", () => { if ($("log").scrollTop <= 150) loadOlder(); });
+
+// Reply: swipe a message to the right (like WhatsApp). The quote travels inside the encrypted message.
+const byId = new Map(); let replyTo = null;
+const qWho = s => s === D.role ? "You" : (D.partner ? D.partner.name : "Them");
+const cleanQ = q => q && typeof q === "object" && typeof q.id === "string" && q.id.length <= 40 && (q.s === "a" || q.s === "b") ? { id: q.id, s: q.s, x: String(q.x || "").slice(0, 100), k: q.k === "img" || q.k === "aud" ? q.k : "" } : null;
+function setReply(q) {
+  replyTo = q; $("rb").hidden = !q;
+  if (q) { $("rbWho").textContent = qWho(q.s); $("rbTxt").textContent = q.x; }
+}
+function startReply(id) {
+  const r = byId.get(id); if (!r) return;
+  setReply({ id: r.id, s: r.s, x: (r.k === "img" ? "📷 Photo" : r.k === "aud" ? "🎤 Voice note" : r.x || "").slice(0, 100), k: r.k || "" });
+  $("msg").focus();
+}
+$("rbX").onclick = () => setReply(null);
+async function jumpTo(id) {
+  const find = () => document.querySelector(`.m[data-id="${CSS.escape(id)}"]`);
+  let el = find();
+  for (let n = 0; !el && n < 40; n++) { if (!(await loadOlder())) break; el = find(); }
+  if (!el) return toast("That message is no longer on this phone.");
+  el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+$("log").addEventListener("click", e => { const q = e.target.closest(".q"); if (q && q.dataset.to) jumpTo(q.dataset.to); });
+(function () {
+  const log = $("log"); let st = null;
+  log.addEventListener("pointerdown", e => {
+    const m = e.target.closest(".m"); if (!m || e.button || e.target.closest("audio")) return;
+    st = { m, x: e.clientX, y: e.clientY, dx: 0, on: false, id: e.pointerId };
+  });
+  log.addEventListener("pointermove", e => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (!st.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st = null; return; }   // it is a scroll
+      if (dx > 12 && dx > Math.abs(dy) * 1.5) { st.on = true; st.m.style.transition = "none"; st.m.style.userSelect = "none"; try { getSelection().removeAllRanges(); } catch (_) {} try { log.setPointerCapture(e.pointerId); } catch (_) {} } else return;
+    }
+    st.dx = Math.max(0, Math.min(dx, 90)); st.m.style.transform = `translateX(${st.dx}px)`; st.m.style.setProperty("--sw", Math.min(1, st.dx / 60));
+  });
+  const end = () => {
+    if (!st) return; const { m, dx, on } = st; st = null; if (!on) return;
+    m.style.transition = "transform .2s"; m.style.transform = ""; m.style.userSelect = ""; m.style.setProperty("--sw", 0);
+    if (dx >= 60) { try { navigator.vibrate && navigator.vibrate(15); } catch (_) {} startReply(m.dataset.id); }
+  };
+  log.addEventListener("pointerup", end); log.addEventListener("pointercancel", end);
+})();
 
 (async () => {
   if (!window.crypto || !crypto.subtle || !window.indexedDB) return fatal("This app needs a secure (https) address and an up-to-date browser.");
