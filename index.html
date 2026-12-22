@@ -125,7 +125,7 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
       <button id="alerts">Alerts when app is closed</button>
       <button id="reset">Reset this phone</button>
       <button id="diag">Connection test</button>
-      <div id="ver">Version 13 · smoother start</div>
+      <div id="ver">Version 14 · backup send</div>
     </div>
   </header>
   <div id="net" hidden>Reconnecting…</div>
@@ -250,12 +250,21 @@ async function unseal(k, iv, ct) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function rawPost(body) {
-  for (let a = 0; ; a++) {
-    const r = await fetch(`${RELAY}/${topic}`, { method: "POST", body });
-    if (r.status === 429 && a < 2) { await sleep(6000); continue; }
-    if (!r.ok) throw r.status;
-    (D.pubs = D.pubs || []).push(Date.now()); save();
-    try { return await r.json(); } catch (e) { return {}; }
+  const once = async get => {
+    for (let a = 0; ; a++) {
+      const r = get ? await fetch(`${RELAY}/${topic}/publish?message=${encodeURIComponent(body)}`, { cache: "no-store" }) : await fetch(`${RELAY}/${topic}`, { method: "POST", body });
+      if (r.status === 429 && a < 2) { await sleep(6000); continue; }
+      if (!r.ok) throw r.status;
+      (D.pubs = D.pubs || []).push(Date.now()); save();
+      try { return await r.json(); } catch (e) { return {}; }
+    }
+  };
+  const first = !!D.viaGet;
+  try { return await once(first); }
+  catch (e) {
+    if (!(e instanceof TypeError)) throw e;   // a network block, not a refusal: try the other way
+    const j = await once(!first);
+    D.viaGet = !first; save(); return j;
   }
 }
 async function post(kind, k, o) {
@@ -644,13 +653,19 @@ async function shareAlert() {   // tell my person (encrypted) which alert addres
   try { feed(await post("c", key, { t: "al", s: D.role, topic: D.myAlert })); } catch (e) { D.alSent = 0; }
 }
 let lastAlert = 0;
+async function ntfyNotify(o) {
+  const get = () => fetch(`${RELAY}/${o.topic}/publish?` + new URLSearchParams(Object.assign({ title: o.title, message: o.message, priority: "4", tags: "heart" }, o.click ? { click: o.click } : {})), { cache: "no-store" });
+  const posted = () => fetch(RELAY + "/", { method: "POST", body: JSON.stringify(Object.assign({ priority: 4, tags: ["heart"] }, o)) });
+  try { return await (D.viaGet ? get() : posted()); }
+  catch (e) { if (!(e instanceof TypeError)) throw e; return await (D.viaGet ? posted() : get()); }
+}
 async function alertPartner() {
   if (!D.theirAlert) return;
   const now = Date.now();
   if (now - lastAlert < 45000 || now - (D.plast || 0) < 90000) return;   // they are in the app, or I just nudged them
   lastAlert = now;
   try {
-    await fetch(RELAY + "/", { method: "POST", body: JSON.stringify({ topic: D.theirAlert, title: "Just Us", message: "New message", priority: 4, tags: ["heart"], click: location.origin + location.pathname }) });
+    await ntfyNotify({ topic: D.theirAlert, title: "Just Us", message: "New message", click: location.origin + location.pathname });
     (D.pubs = D.pubs || []).push(Date.now()); save();
   } catch (e) {}
 }
@@ -663,7 +678,7 @@ function openAlerts() {
 $("alerts").onclick = openAlerts; $("apClose").onclick = () => $("ap").hidden = true;
 $("ap").onclick = e => { if (e.target === $("ap")) $("ap").hidden = true; };
 $("apTest").onclick = async () => {
-  try { const r = await fetch(RELAY + "/", { method: "POST", body: JSON.stringify({ topic: D.myAlert, title: "Just Us", message: "Test alert: it works 💗", priority: 4, tags: ["heart"] }) }); toast(r.ok ? "Test alert sent. Check your notifications." : "Could not send the test."); }
+  try { const r = await ntfyNotify({ topic: D.myAlert, title: "Just Us", message: "Test alert: it works 💗" }); toast(r.ok ? "Test alert sent. Check your notifications." : "Could not send the test."); }
   catch (e) { toast("Could not send the test. Check your connection."); }
 };
 $("apCopy").onclick = async () => { try { await navigator.clipboard.writeText(D.myAlert); toast("Copied"); } catch (e) { prompt("Copy this name:", D.myAlert); } };
@@ -677,9 +692,12 @@ $("diag").onclick = async () => {
   const h = await tryF(RELAY + "/v1/health");
   out.push(h.err ? "Relay (ntfy.sh): CANNOT REACH IT. Something on this phone or network is blocking it (VPN, ad-blocker, Private DNS, or a network fault)." : h.ok ? "Relay (ntfy.sh): reachable (" + (Date.now() - t0) + " ms)" : "Relay (ntfy.sh): replied with error " + h.status);
   if (!h.err) {
-    const p = await tryF(`${RELAY}/jutest${b64u(crypto.getRandomValues(new Uint8Array(9)))}`, { method: "POST", body: "test" });
-    if (p.ok) { (D.pubs = D.pubs || []).push(Date.now()); save(); }
-    out.push("Test send: " + (p.err ? "could not connect" : p.ok ? "works" : p.status === 429 ? "REFUSED, too many sends today (429)" : "refused, error " + p.status));
+    const tp = `${RELAY}/jutest${b64u(crypto.getRandomValues(new Uint8Array(9)))}`;
+    const say = p => p.err ? "could not connect" : p.ok ? "works" : p.status === 429 ? "REFUSED, too many sends (429)" : "refused, error " + p.status;
+    const a = await tryF(tp, { method: "POST", body: "test" }), g = await tryF(tp + "/publish?message=test");
+    if (a.ok || g.ok) { (D.pubs = D.pubs || []).push(Date.now()); D.viaGet = !a.ok && g.ok; save(); }
+    out.push("Sending the normal way: " + say(a)); out.push("Sending the backup way: " + say(g));
+    out.push(a.ok ? "The app sends the normal way." : g.ok ? "The app now uses the backup way by itself, so your messages will go through." : "Neither way works from this network.");
   }
   out.push("Live connection: " + (es ? ["connecting…", "open", "closed"][es.readyState] : "not started"));
   out.push("Sends used in the last 24 hours: about " + (240 - sendsLeft()) + " of 250");
