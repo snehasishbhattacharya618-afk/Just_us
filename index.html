@@ -99,6 +99,12 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
 #rb .q b{display:block;color:#c0587f;font-size:.75rem}
 #rb .q span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute);font-size:.85rem}
 #rbX{background:none;border:0;font-size:1.3rem;color:var(--mute);padding:6px 12px;cursor:pointer}
+#fbs{max-width:420px;margin:0 auto;padding:6vh 22px 24px;display:flex;flex-direction:column;gap:12px;height:100%;overflow:auto}
+#fbs input{border-radius:14px;border:1px solid var(--line);background:var(--panel);padding:14px}
+#fbs ol{color:var(--mute);margin:0;padding-left:20px;font-size:.9rem;line-height:1.5}
+#fbs .row{display:flex;gap:10px}#fbs .row button{flex:1;border:0;border-radius:14px;padding:13px;font-weight:600;cursor:pointer;background:var(--theirs);color:var(--text)}
+#fbgo{background:var(--mine)!important;color:var(--onmine)!important}
+#fberr{color:#e5566f;min-height:1.2em}
 </style>
 </head>
 <body style="background:#16141f">
@@ -113,6 +119,22 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
   <div id="err" role="alert"></div>
 </div>
 
+<div id="fbs" hidden>
+  <h1>Connect your database</h1>
+  <p>Messages are stored, always encrypted, in your own free Firebase database. One-time setup, about 10 minutes.</p>
+  <ol>
+    <li>Open <b>console.firebase.google.com</b>, create a project and turn Google Analytics off.</li>
+    <li><b>Build → Authentication</b> → Get started → Sign-in method → <b>Anonymous</b> → Enable → Save.</li>
+    <li><b>Build → Realtime Database</b> → Create database → choose Singapore → <b>Locked mode</b> → Enable.</li>
+    <li>Open the <b>Rules</b> tab. Tap <b>Copy security rules</b> below, paste to replace everything, then <b>Publish</b>.</li>
+    <li>Copy the database address from the top of the <b>Data</b> tab and the <b>Web API key</b> from Project settings (gear) → General.</li>
+  </ol>
+  <input id="fbu" placeholder="Database address (https://…firebasedatabase.app)" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <input id="fbk" placeholder="Web API key (starts with AIza)" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="row"><button id="fbrules">Copy security rules</button><button id="fbgo">Connect</button></div>
+  <div id="fberr" role="alert"></div>
+</div>
+
 <div id="chat" hidden>
   <header>
     <div id="av"></div>
@@ -122,10 +144,12 @@ header{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;backgro
       <button id="inv">Invite link</button>
       <button id="sec">Security code</button>
       <button id="wipe">Clear chat for both</button>
-      <button id="alerts">Alerts when app is closed</button>
+      <button id="alerts" hidden>Alerts when app is closed</button>
       <button id="reset">Reset this phone</button>
       <button id="diag">Connection test</button>
-      <div id="ver">Version 14 · backup send</div>
+      <button id="fbset">Database settings</button>
+      <button id="fbshare">Share database link</button>
+      <div id="ver">Version 15 · your own database</div>
     </div>
   </header>
   <div id="net" hidden>Reconnecting…</div>
@@ -195,12 +219,18 @@ setTimeout(hideSplash, 5000);   // safety: never get stuck on the opening screen
 
 
 // The invite key rides in the link after the # sign, which browsers never send to any server.
+const unb64u = s => unb64(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - s.length % 4) % 4));
+const cleanUrl = u => { u = (u || "").trim().replace(/\/+$/, ""); return /^https:\/\/[a-z0-9.-]+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(u) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(u) ? u : ""; };
+const KEYOK = k => /^[A-Za-z0-9_-]{30,60}$/.test(k || "");
+const cfgFrom = s => { try { const o = JSON.parse(dec.decode(unb64u(s))), u = cleanUrl(o.u); return u && KEYOK(o.k) ? { u, k: o.k } : null; } catch (e) { return null; } };
+const CFG0 = cfgFrom(new URLSearchParams(location.hash.slice(1)).get("c") || "");
 const rawJ = new URLSearchParams(location.hash.slice(1)).get("j");
 const KEYRE = /^[A-Za-z0-9_-]{43}$/, INV0 = KEYRE.test(rawJ || "") ? rawJ : "", BADINV = !!rawJ && !INV0;
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+const cfgText = s => { const m = /[#&?]c=([A-Za-z0-9_-]+)/.exec(s || ""); return m ? cfgFrom(m[1]) : null; };
 const parseInv = s => { s = (s || "").trim(); if (KEYRE.test(s)) return s; const m = /[#&?]j=([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(s); return m ? m[1] : ""; };
 
-let D, key, hk, topic, es, lastEvt = 0, retry = 3000, lastDay = "", unread = 0, sending = false, ownMedia = new Map(), rec = null;
+let D, key, hk, topic, room, es, lastEvt = 0, retry = 3000, lastDay = "", unread = 0, sending = false, ownMedia = new Map(), rec = null;
 let seen = new Set(), queue = Promise.resolve();
 let oldestN = null, noMore = false, loadingOld = false;
 
@@ -249,29 +279,47 @@ async function unseal(k, iv, ct) {
   return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, k, unb64(ct))));
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// ---- Database: your own Firebase Realtime Database (anonymous sign-in, two seats, security rules below) ----
+const AUTHURL = "https://identitytoolkit.googleapis.com", TOKURL = "https://securetoken.googleapis.com";
+let idTok = "", tokExp = 0, tokP = null, fbReady = false, fbTimer, fbBusy = false, listenId = 0, helloN = 0, started = false;
+const MEM = "auth != null && (root.child('rooms').child($room).child('m').child('a').val() === auth.uid || root.child('rooms').child($room).child('m').child('b').val() === auth.uid)";
+const SEAT = (me, other) => `auth != null && (!data.exists() || data.val() === auth.uid) && newData.val() === auth.uid && root.child('rooms').child($room).child('m').child('${other}').val() !== auth.uid`;
+const FB_RULES = JSON.stringify({ rules: { rooms: { $room: { m: { ".read": MEM, a: { ".write": SEAT("a", "b") }, b: { ".write": SEAT("b", "a") } },
+  c: { ".read": MEM, ".write": MEM, $k: { ".validate": "newData.hasChildren(['m','t']) && newData.child('m').isString() && newData.child('m').val().length < 20000" } } } } } }, null, 2);
+async function fbSignUp() {
+  const r = await fetch(`${AUTHURL}/v1/accounts:signUp?key=${D.fb.k}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ returnSecureToken: true }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw { fb: (j.error && j.error.message) || "AUTH" };
+  D.fb.rt = j.refreshToken; D.fb.uid = j.localId; idTok = j.idToken; tokExp = Date.now() + (+j.expiresIn || 3600) * 1000; await saveNow();
+}
+async function fbToken() {
+  if (idTok && Date.now() < tokExp - 300000) return idTok;
+  return tokP || (tokP = (async () => {
+    if (!D.fb.rt) { await fbSignUp(); return idTok; }
+    const r = await fetch(`${TOKURL}/v1/token?key=${D.fb.k}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(D.fb.rt) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw { fb: /TOKEN_EXPIRED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN|USER_DISABLED/.test(JSON.stringify(j)) ? "SEAT_LOST" : (j.error && j.error.message) || "AUTH" };
+    idTok = j.id_token; tokExp = Date.now() + (+j.expires_in || 3600) * 1000;
+    if (j.refresh_token !== D.fb.rt) { D.fb.rt = j.refresh_token; save(); }
+    return idTok;
+  })().finally(() => { tokP = null; }));
+}
+async function fbApi(path, method, body, q = "") {
+  const r = await fetch(`${D.fb.u}/${path}.json?auth=${encodeURIComponent(await fbToken())}${q}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) throw r.status;
+  return r.json();
+}
+const fbClaim = () => fbApi(`rooms/${room}/m/${D.role}`, "PUT", D.fb.uid);   // my seat; the rules allow only two phones ever
+async function fbConnect() { await fbToken(); await fbClaim(); fbReady = true; }
 async function rawPost(body) {
-  const once = async get => {
-    for (let a = 0; ; a++) {
-      const r = get ? await fetch(`${RELAY}/${topic}/publish?message=${encodeURIComponent(body)}`, { cache: "no-store" }) : await fetch(`${RELAY}/${topic}`, { method: "POST", body });
-      if (r.status === 429 && a < 2) { await sleep(6000); continue; }
-      if (!r.ok) throw r.status;
-      (D.pubs = D.pubs || []).push(Date.now()); save();
-      try { return await r.json(); } catch (e) { return {}; }
-    }
-  };
-  const first = !!D.viaGet;
-  try { return await once(first); }
-  catch (e) {
-    if (!(e instanceof TypeError)) throw e;   // a network block, not a refusal: try the other way
-    const j = await once(!first);
-    D.viaGet = !first; save(); return j;
-  }
+  if (!fbReady) await fbConnect();
+  const r = await fbApi(`rooms/${room}/c`, "POST", { m: body, t: { ".sv": "timestamp" } });
+  return { id: r && r.name };
 }
 async function post(kind, k, o) {
   const body = kind + "." + (await seal(k, o)), j = await rawPost(body);
   return Object.assign({ event: "message", time: Math.floor(Date.now() / 1000) }, j, { message: body });
 }
-const feed = m => { queue = queue.then(() => onRelay(m)).catch(() => {}); };
+const feed = m => { queue = queue.then(async () => { await onRelay(m); if (m.id && seen.has(m.id) && (!D.lastKey || m.id > D.lastKey)) { D.lastKey = m.id; save(); } }).catch(() => {}); };
 
 // Chat key = agreement between the two phones' private keys. The invite key can't read the chat.
 async function derive(pub) {
@@ -281,6 +329,7 @@ async function derive(pub) {
 }
 async function setupKeys() {
   topic = "ju" + b64u(await sha("topic" + D.K)).slice(0, 30);
+  room = "r" + b64u(await sha("room" + D.K)).slice(0, 30);
   hk = await crypto.subtle.importKey("raw", await sha("hk" + D.K), "AES-GCM", false, ["encrypt", "decrypt"]);
   if (D.partner) key = await derive(D.partner.pub);
 }
@@ -289,17 +338,28 @@ let toastT;
 function toast(t, ms = 2600) { const e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, ms); }
 // Say what really went wrong instead of a vague message.
 function whyFailed(e) {
-  if (typeof e === "number") return e === 429 ? "Too many sends on the free relay right now (error 429). Wait a bit." : e >= 500 ? `The relay is having problems (error ${e}). Try again soon.` : `The relay refused it (error ${e}).`;
-  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || "")) return "Cannot reach the relay (ntfy.sh) from this phone or network. Check VPN, ad-blocker or Private DNS. Menu → Connection test.";
+  if (e && e.fb) {
+    const m = String(e.fb);
+    if (/OPERATION_NOT_ALLOWED|CONFIGURATION_NOT_FOUND|ADMIN_ONLY/.test(m)) return "Turn on Anonymous sign-in in Firebase → Build → Authentication → Sign-in method.";
+    if (/API_KEY|API key|INVALID_KEY/i.test(m)) return "That Web API key is not accepted. Copy it again from Project settings → General.";
+    if (m === "SEAT_LOST") return "This phone's Firebase sign-in is gone, so its seat can't be reused. See Menu → Connection test.";
+    return "Firebase sign-in failed (" + m + ").";
+  }
+  if (typeof e === "number") return e === 401 || e === 403 ? "Firebase said permission denied. Paste and Publish the security rules, or another phone already has this seat." : e === 404 ? "The database address looks wrong. Menu → Database settings." : e >= 500 ? `Firebase is having problems (error ${e}). Try again soon.` : `Firebase refused it (error ${e}).`;
+  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || "")) return "Cannot reach Firebase from this phone or network. Check internet, VPN or ad-blocker. Menu → Connection test.";
   return "Something went wrong inside the app (" + ((e && (e.name + ": " + e.message)) || e) + ").";
 }
-async function whyFailedAsync(e) {
-  if (!(e instanceof TypeError)) return whyFailed(e);
-  let ok = false; try { const c = new AbortController(); setTimeout(() => c.abort(), 4000); ok = (await fetch(RELAY + "/v1/health", { cache: "no-store", signal: c.signal })).ok; } catch (x) {}
-  return ok ? "The relay is reachable but it refused this send from your connection (blocked or limited for your network). Menu → Connection test." : whyFailed(e);
+async function whyFailedAsync(e) { return whyFailed(e); }
+const cfgParam = () => D.fb ? b64u(enc.encode(JSON.stringify({ u: D.fb.u, k: D.fb.k }))) : "";
+async function shareCfg() {
+  if (!D.fb) return toast("Set up the database first.");
+  const url = location.origin + location.pathname + "#c=" + cfgParam();
+  try { if (navigator.share) { await navigator.share({ title: "Just Us", text: "Connect Just Us to our database", url }); return; } }
+  catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (e) { prompt("Copy this link:", url); }
 }
 async function shareInvite() {
-  const url = location.origin + location.pathname + "#j=" + D.K;
+  const url = location.origin + location.pathname + "#j=" + D.K + (D.fb ? "&c=" + cfgParam() : "");
   try { if (navigator.share) { await navigator.share({ title: "Just Us", text: "Join me on Just Us", url }); return; } }
   catch (e) { if (e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(url); toast("Invite link copied"); } catch (e) { prompt("Copy this link:", url); }
@@ -468,27 +528,47 @@ async function onRelay(m) {
   } catch (e) {}
   await saveNow();
 }
+function setNet(e) { const n = $("net"); n.hidden = false; n.textContent = whyFailed(e); }
+function fbEvent(d) {
+  const path = d && d.path, data = d && d.data; if (data == null || typeof path !== "string") return;
+  const items = path === "/" ? Object.entries(data) : path.split("/").length === 2 ? [[path.slice(1), data]] : [];
+  items.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  for (const [id, v] of items) if (v && typeof v.m === "string") feed({ id, time: Math.floor((+v.t || Date.now()) / 1000), message: v.m, event: "message" });
+}
 function listen() {
   if (es) es.close();
   lastEvt = Date.now();
-  const e = es = new EventSource(`${RELAY}/${topic}/sse?since=${D.since || "all"}`), alive = () => { lastEvt = Date.now(); };
-  ["open", "keepalive"].forEach(n => e.addEventListener(n, alive));
-  e.onmessage = ev => { alive(); let m; try { m = JSON.parse(ev.data); } catch (_) { return; } if (m.event === "message") feed(m); };
-  e.onopen = () => { $("net").hidden = true; retry = 3000; };
-  e.onerror = () => {
-    $("net").hidden = false;
-    if (e.readyState === 2 && es === e) { retry = Math.min(retry * 2, 60000); setTimeout(() => { if (es === e) listen(); }, retry); }
-  };
+  const mine = ++listenId;
+  fbToken().then(tok => {
+    if (mine !== listenId) return;
+    const q = D.lastKey ? `&orderBy=%22%24key%22&startAt=%22${encodeURIComponent(D.lastKey)}%22` : "", alive = () => { lastEvt = Date.now(); };
+    const e = es = new EventSource(`${D.fb.u}/rooms/${room}/c.json?auth=${encodeURIComponent(tok)}${q}`);
+    e.onopen = () => { $("net").hidden = true; retry = 3000; alive(); };
+    ["put", "patch"].forEach(n => e.addEventListener(n, ev => { alive(); let d; try { d = JSON.parse(ev.data); } catch (_) { return; } fbEvent(d); }));
+    e.addEventListener("keep-alive", alive);
+    const redo = () => { if (es === e) { e.close(); setTimeout(() => { if (mine === listenId) listen(); }, 1500); } };   // sign-in expired: reconnect with a fresh one
+    e.addEventListener("cancel", redo); e.addEventListener("auth_revoked", redo);
+    e.onerror = () => {
+      $("net").hidden = false; $("net").textContent = "Reconnecting…";
+      if (e.readyState === 2 && es === e) { retry = Math.min(retry * 2, 60000); setTimeout(() => { if (es === e) listen(); }, retry); }
+    };
+  }).catch(e => { setNet(e); retry = Math.min(retry * 2, 30000); setTimeout(() => { if (mine === listenId) listen(); }, retry); });
 }
-const wake = () => { if (es && (es.readyState !== 1 || Date.now() - lastEvt > 60000)) listen(); };
-function hello() { if (D.role === "b" && !D.partner) post("h", hk, { t: "hello", name: D.name, pub: D.pub }).catch(() => {}); }
+async function fbStart() {
+  if (fbBusy || !D.fb) return; fbBusy = true; clearTimeout(fbTimer);
+  try { await fbConnect(); retry = 3000; listen(); hello(); markRead(); }
+  catch (e) { fbReady = false; setNet(e); retry = Math.min(retry * 2, 30000); fbTimer = setTimeout(fbStart, retry); }
+  fbBusy = false;
+}
+const wake = () => { if (!started) return; if (!fbReady) return fbStart(); if (!es || es.readyState !== 1 || Date.now() - lastEvt > 90000) listen(); };
+function hello() { if (D.role === "b" && !D.partner && helloN++ < 6) post("h", hk, { t: "hello", name: D.name, pub: D.pub }).catch(() => {}); }
 
 async function start() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser never to evict the chat
   seen = new Set(D.ids); await setupKeys();
-  $("setup").hidden = true; $("chat").hidden = false;
+  $("setup").hidden = true; $("fbs").hidden = true; $("chat").hidden = false;
   await migrate(); await loadLatest(); ui(); renderStatus(); syncBtns(); retryPending().catch(() => {});
-  listen(); hello(); markRead();
+  started = true; fbStart();
   setInterval(() => { if (!document.hidden) hello(); }, 30000);
   setInterval(renderStatus, 5000);
   setInterval(() => { if (!document.hidden) wake(); }, 30000);
@@ -500,6 +580,21 @@ async function start() {
     $("upd").onclick = () => location.reload();
   }
 }
+function showFbs() { $("setup").hidden = true; $("chat").hidden = true; $("fbs").hidden = false; $("fbu").value = D.fb ? D.fb.u : ""; $("fbk").value = D.fb ? D.fb.k : ""; $("fberr").textContent = ""; }
+$("fbrules").onclick = async () => { try { await navigator.clipboard.writeText(FB_RULES); toast("Rules copied. Paste them in Firebase → Rules."); } catch (e) { prompt("Copy these rules:", FB_RULES); } };
+$("fbgo").onclick = async () => {
+  const u = cleanUrl($("fbu").value), k = $("fbk").value.trim(), err = t => $("fberr").textContent = t;
+  if (!u) return err("The database address should look like https://your-project-default-rtdb.firebasedatabase.app");
+  if (!KEYOK(k)) return err("The Web API key should be about 39 letters and numbers, starting with AIza.");
+  $("fbgo").disabled = true; err("Connecting…");
+  const old = D.fb, same = old && old.u === u && old.k === k;   // same database: keep this phone's identity (and its seat)
+  D.fb = same ? old : { u, k }; if (!same) idTok = ""; fbReady = false;
+  try { await setupKeys(); await fbConnect(); await saveNow(); err(""); if (started) { $("fbs").hidden = true; $("chat").hidden = false; fbStart(); } else await start(); }
+  catch (e) { D.fb = old; err(whyFailed(e)); }
+  $("fbgo").disabled = false;
+};
+$("fbset").onclick = showFbs; $("fbshare").onclick = shareCfg;
+$("alerts").hidden = true;
 function fatal(t) { $("chat").hidden = true; $("setup").hidden = false; $("err").textContent = t; $("go").disabled = true; $("name").hidden = $("link").hidden = true; }
 
 // One-time setup: just your name.
@@ -513,8 +608,9 @@ $("go").onclick = async () => {
   try {
     const kp = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
     D = { role: inv ? "b" : "a", K: inv || b64u(crypto.getRandomValues(new Uint8Array(32))), name, priv: kp.privateKey,
-      pub: b64(await crypto.subtle.exportKey("raw", kp.publicKey)), partner: null, ids: [], lastIn: "", since: 0, prd: "", myrd: "", plast: 0, myAlert: alertTopic() };
+      pub: b64(await crypto.subtle.exportKey("raw", kp.publicKey)), partner: null, ids: [], lastIn: "", since: 0, prd: "", myrd: "", plast: 0, myAlert: alertTopic(), fb: CFG0 || cfgText(pasted) };
     await idb("readwrite", "d", D);
+    if (!D.fb) { showFbs(); return; }
     await start();
   } catch (e) { err("Setup failed. Try again."); $("go").disabled = false; }
 };
@@ -544,7 +640,7 @@ async function doSend() {
 }
 
 // Photos and voice notes: encrypted once, then sent as small pieces (the free relay only takes tiny messages).
-function sendsLeft() { const c = Date.now() - 864e5; D.pubs = (D.pubs || []).filter(t => t > c); return 240 - D.pubs.length; }
+function sendsLeft() { return 1e6; }   // no daily limit on your own database
 async function assemble(d) {
   if (!Number.isInteger(d.n) || d.n < 1 || d.n > 80 || typeof d.mid !== "string") return null;
   try {
@@ -645,13 +741,7 @@ $("micBtn").onclick = startRec; $("recX").onclick = () => stopRec(false); $("rec
 
 // Alerts when the app is closed: a tiny "New message" nudge through the free ntfy app. It never contains your messages.
 function alertTopic() { return "jua" + b64u(crypto.getRandomValues(new Uint8Array(20))); }
-async function shareAlert() {   // tell my person (encrypted) which alert address is mine
-  if (!key || !D.partner) return;
-  if (!D.myAlert) { D.myAlert = alertTopic(); save(); }
-  if (D.alSent && Date.now() - D.alSent < 3 * 864e5) return;
-  D.alSent = Date.now(); save();
-  try { feed(await post("c", key, { t: "al", s: D.role, topic: D.myAlert })); } catch (e) { D.alSent = 0; }
-}
+async function shareAlert() {}
 let lastAlert = 0;
 async function ntfyNotify(o) {
   const get = () => fetch(`${RELAY}/${o.topic}/publish?` + new URLSearchParams(Object.assign({ title: o.title, message: o.message, priority: "4", tags: "heart" }, o.click ? { click: o.click } : {})), { cache: "no-store" });
@@ -659,16 +749,7 @@ async function ntfyNotify(o) {
   try { return await (D.viaGet ? get() : posted()); }
   catch (e) { if (!(e instanceof TypeError)) throw e; return await (D.viaGet ? posted() : get()); }
 }
-async function alertPartner() {
-  if (!D.theirAlert) return;
-  const now = Date.now();
-  if (now - lastAlert < 45000 || now - (D.plast || 0) < 90000) return;   // they are in the app, or I just nudged them
-  lastAlert = now;
-  try {
-    await ntfyNotify({ topic: D.theirAlert, title: "Just Us", message: "New message", click: location.origin + location.pathname });
-    (D.pubs = D.pubs || []).push(Date.now()); save();
-  } catch (e) {}
-}
+async function alertPartner() {}
 function openAlerts() {
   if (!D.myAlert) { D.myAlert = alertTopic(); save(); }
   $("apOpen").href = "ntfy://ntfy.sh/" + D.myAlert; $("apTopic").textContent = D.myAlert;
@@ -686,21 +767,19 @@ $("apCopy").onclick = async () => { try { await navigator.clipboard.writeText(D.
 $("menuBtn").onclick = () => $("menu").hidden = !$("menu").hidden;
 document.addEventListener("click", e => { if (!e.target.closest("#menuBtn")) $("menu").hidden = true; });
 $("diag").onclick = async () => {
-  const out = [], t0 = Date.now();
-  const tryF = async (url, opt) => { try { const r = await fetch(url, Object.assign({ cache: "no-store" }, opt)); return { ok: r.ok, status: r.status }; } catch (e) { return { err: e }; } };
-  out.push("Phone internet: " + (navigator.onLine ? "connected" : "OFFLINE"));
-  const h = await tryF(RELAY + "/v1/health");
-  out.push(h.err ? "Relay (ntfy.sh): CANNOT REACH IT. Something on this phone or network is blocking it (VPN, ad-blocker, Private DNS, or a network fault)." : h.ok ? "Relay (ntfy.sh): reachable (" + (Date.now() - t0) + " ms)" : "Relay (ntfy.sh): replied with error " + h.status);
-  if (!h.err) {
-    const tp = `${RELAY}/jutest${b64u(crypto.getRandomValues(new Uint8Array(9)))}`;
-    const say = p => p.err ? "could not connect" : p.ok ? "works" : p.status === 429 ? "REFUSED, too many sends (429)" : "refused, error " + p.status;
-    const a = await tryF(tp, { method: "POST", body: "test" }), g = await tryF(tp + "/publish?message=test");
-    if (a.ok || g.ok) { (D.pubs = D.pubs || []).push(Date.now()); D.viaGet = !a.ok && g.ok; save(); }
-    out.push("Sending the normal way: " + say(a)); out.push("Sending the backup way: " + say(g));
-    out.push(a.ok ? "The app sends the normal way." : g.ok ? "The app now uses the backup way by itself, so your messages will go through." : "Neither way works from this network.");
+  const out = ["Phone internet: " + (navigator.onLine ? "connected" : "OFFLINE")];
+  if (!D.fb) out.push("Database: not set up yet (Menu → Database settings).");
+  else {
+    const step = async (label, fn) => { const t = Date.now(); try { await fn(); out.push(label + ": works (" + (Date.now() - t) + " ms)"); return true; } catch (e) { out.push(label + ": FAILED. " + whyFailed(e)); return false; } };
+    out.push("Database: " + D.fb.u.replace(/^https?:\/\//, ""));
+    out.push("Chat id: " + room + " (seat " + D.role + ")");
+    const a = await step("Sign-in", async () => { idTok = ""; await fbToken(); });
+    if (a) {
+      const c = await step("Your seat in this chat", fbClaim);
+      if (c) await step("Reading messages", () => fbApi(`rooms/${room}/c`, "GET", undefined, "&orderBy=%22%24key%22&limitToFirst=1"));
+    }
+    out.push("Live connection: " + (es ? ["connecting…", "open", "closed"][es.readyState] : "not started"));
   }
-  out.push("Live connection: " + (es ? ["connecting…", "open", "closed"][es.readyState] : "not started"));
-  out.push("Sends used in the last 24 hours: about " + (240 - sendsLeft()) + " of 250");
   alert(out.join("\n\n"));
 };
 $("inv").onclick = shareInvite;
@@ -773,7 +852,11 @@ $("log").addEventListener("click", e => { const q = e.target.closest(".q"); if (
 (async () => {
   if (!window.crypto || !crypto.subtle || !window.indexedDB) return fatal("This app needs a secure (https) address and an up-to-date browser.");
   try { D = await idb("readonly", "d"); } catch (e) { return fatal("Storage is unavailable. Turn off private browsing and try again."); }
-  if (D && D.K) { try { await start(); } catch (e) { fatal("Something went wrong opening the chat. Reload to try again."); } return; }
+  if (D && D.K) {
+    if (CFG0 && (!D.fb || D.fb.u !== CFG0.u)) { D.fb = { u: CFG0.u, k: CFG0.k }; await saveNow(); }
+    if (!D.fb) { showFbs(); return; }
+    try { await start(); } catch (e) { fatal("Something went wrong opening the chat. Reload to try again."); } return;
+  }
   $("sub").textContent = INV0 ? "You were invited to a private chat. Enter your name to join."
     : BADINV ? "That invite link looks cut off. Paste the full link below, or ask for a new one."
     : "A private chat for two. Enter your name. If someone sent you an invite link, paste it below.";
